@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface DBCatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(item: DBCat)
+    suspend fun insert(item: DBCat): Long
     
     @Delete
     suspend fun delete(cat: DBCat)

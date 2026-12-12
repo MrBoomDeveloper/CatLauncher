@@ -10,6 +10,8 @@ data class DBCat(
     val icon: Int? = null
 ) {
     companion object {
+        /** Pseudo category used only at runtime for apps that belong to no category. */
+        const val UNCATEGORIZED = 0
         const val SYSTEM_ACCESSIBILITY = -1
         const val SYSTEM_AUDIO = -2
         const val SYSTEM_GAMES = -3

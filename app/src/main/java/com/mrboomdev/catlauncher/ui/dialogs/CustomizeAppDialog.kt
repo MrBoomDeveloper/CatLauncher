@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,11 +40,11 @@ import com.dokar.chiptextfield.rememberChipTextFieldState
 import com.mrboomdev.catlauncher.R
 import com.mrboomdev.catlauncher.currentCatLauncher
 import com.mrboomdev.catlauncher.data.entity.App
-import com.mrboomdev.catlauncher.data.entity.DBAppCustomization
+import com.mrboomdev.catlauncher.data.entity.DBCat
 import com.mrboomdev.catlauncher.ui.theme.GoogleSansFlex
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -61,8 +62,14 @@ fun CustomizeAppDialog(
     val coroutineScope = rememberCoroutineScope()
     val selectedCatsState = rememberChipTextFieldState<Chip>()
     val newTitle = rememberTextFieldState(if(app.title != app.ogTitle) app.title else "")
+    val allCats by catLauncher.cats.collectAsState()
+    // Categories created from this dialog; their id may not have reached
+    // [allCats] yet when the dialog is dismissed.
+    val createdCats = remember { mutableStateMapOf<String, Int>() }
     var isLoading by remember { mutableStateOf(false) }
     var newCat by remember { mutableStateOf("") }
+    var chipsInitialized by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }
 
     val font = remember {
         FontFamily(
@@ -76,51 +83,73 @@ fun CustomizeAppDialog(
             )
         )
     }
-    
+
+    // Chips can only be created once the categories have been loaded.
+    LaunchedEffect(allCats) {
+        if(chipsInitialized || allCats.isEmpty()) {
+            return@LaunchedEffect
+        }
+
+        allCats.filter { it.id in app.cats }.forEach { cat ->
+            selectedCatsState.addChip(Chip(cat.name))
+        }
+
+        chipsInitialized = true
+    }
+
+    fun persistAndDismiss(hidden: Boolean? = null) {
+        if(finished) {
+            return
+        }
+
+        finished = true
+
+        val titleText = newTitle.text.toString().trim()
+        val customTitle = titleText.takeIf { title ->
+            title.isNotBlank() && title != app.ogTitle
+        }
+
+        val selectedIds = selectedCatsState.chips.mapNotNull { chip ->
+            allCats.firstOrNull { it.name.equals(chip.text, ignoreCase = true) }?.id
+                ?: createdCats[chip.text.lowercase()]
+        }.distinct()
+
+        // Never touch categories before they were loaded from the database
+        val currentIds = app.cats.filter { it != DBCat.UNCATEGORIZED }.toSet()
+        val categoriesChanged = chipsInitialized && selectedIds.toSet() != currentIds
+        val titleChanged = customTitle != app.title.takeIf { app.title != app.ogTitle }
+
+        if(!titleChanged && !categoriesChanged && hidden == null) {
+            onDismissRequest()
+            return
+        }
+
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                catLauncher.saveAppCustomization(
+                    app = app,
+                    customTitle = customTitle,
+                    categoryIds = if(categoriesChanged) selectedIds else null,
+                    hidden = hidden
+                )
+            } catch(t: Throwable) {
+                Log.e("CustomizeAppDialog", "Failed to save app changes", t)
+            } finally {
+                withContext(Dispatchers.Main) {
+                    onDismissRequest()
+                }
+            }
+        }
+    }
+
     if(isLoading) {
         Dialog({}) {
             LoadingIndicator()
         }
     }
-    
+
     ModalBottomSheet(
-        onDismissRequest = {
-            val newTitle = newTitle.text.toString()
-            
-            if(newTitle.isBlank() && app.title != app.ogTitle) {
-                coroutineScope.launch(Dispatchers.IO) {
-                    catLauncher.database.appCustomization.insert(
-                        DBAppCustomization(
-                            packageName = app.packageName,
-                            activityName = app.activityName,
-                            isHidden = false,
-                            customTitle = null
-                        )
-                    )
-
-                    onDismissRequest()
-                }
-
-                return@ModalBottomSheet
-            } else if(newTitle.isNotBlank() && newTitle != app.title) {
-                coroutineScope.launch(Dispatchers.IO) {
-                    catLauncher.database.appCustomization.insert(
-                        DBAppCustomization(
-                            packageName = app.packageName,
-                            activityName = app.activityName,
-                            isHidden = false,
-                            customTitle = newTitle
-                        )
-                    )
-
-                    onDismissRequest()
-                }
-
-                return@ModalBottomSheet
-            }
-            
-            onDismissRequest()
-        }
+        onDismissRequest = { persistAndDismiss() }
     ) {
         Row(
             modifier = Modifier
@@ -167,91 +196,116 @@ fun CustomizeAppDialog(
             )
         }
 
-        if(false) {
-            Text(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 16.dp, bottom = 8.dp),
-                text = "Categories",
-                color = Color.White,
+        Text(
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .padding(top = 16.dp, bottom = 8.dp),
+            text = "Categories",
+            color = Color.White,
 
-                fontFamily = remember {
-                    FontFamily(
-                        Font(
-                            resId = R.font.google_sans_flex,
-                            variationSettings = FontVariation.Settings(
-                                FontVariation.width(115f),
-                                FontVariation.weight(600),
-                                FontVariation.opticalSizing(12.sp)
-                            )
+            fontFamily = remember {
+                FontFamily(
+                    Font(
+                        resId = R.font.google_sans_flex,
+                        variationSettings = FontVariation.Settings(
+                            FontVariation.width(115f),
+                            FontVariation.weight(600),
+                            FontVariation.opticalSizing(12.sp)
                         )
                     )
-                }
-            )
-        }
-        
-        if(false) {
-            Box {
-                OutlinedChipTextField(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 8.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    state = selectedCatsState,
-                    value = newCat,
-
-                    onValueChange = {
-                        newCat = it
-                    },
-
-                    onSubmit = {
-                        Chip(it)
-                    }
                 )
+            }
+        )
 
-                val matchingCats by remember(newCat) {
-                    catLauncher.cats.map { cats ->
-                        cats.filter { cat ->
-                            cat.name.contains(newCat, ignoreCase = true) && selectedCatsState.chips.none { chip ->
-                                chip.text == cat.name
+        Box {
+            val matchingCats = allCats.filter { cat ->
+                newCat.isNotBlank() &&
+                    cat.name.contains(newCat.trim(), ignoreCase = true) &&
+                    selectedCatsState.chips.none { it.text.equals(cat.name, ignoreCase = true) }
+            }
+
+            OutlinedChipTextField(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 8.dp),
+                shape = RoundedCornerShape(8.dp),
+                state = selectedCatsState,
+                value = newCat,
+
+                placeholder = {
+                    Text(
+                        text = "Add to category",
+                        fontFamily = GoogleSansFlex.regular
+                    )
+                },
+
+                onValueChange = {
+                    newCat = it
+                },
+
+                onSubmit = { value ->
+                    val name = value.trim()
+
+                    when {
+                        name.isEmpty() -> null
+
+                        selectedCatsState.chips.any { it.text.equals(name, ignoreCase = true) } -> {
+                            newCat = ""
+                            null
+                        }
+
+                        else -> {
+                            val existing = allCats.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+                            if(existing == null) {
+                                // A brand new custom category
+                                coroutineScope.launch(Dispatchers.IO) {
+                                    val id = catLauncher.createCat(name)
+
+                                    withContext(Dispatchers.Main) {
+                                        createdCats[name.lowercase()] = id
+                                    }
+                                }
                             }
-                        }.sortedBy { cat ->
-                            cat.name
+
+                            newCat = ""
+                            Chip(existing?.name ?: name)
                         }
                     }
-                }.collectAsState(emptyList())
+                }
+            )
 
-                DropdownMenu(
-                    expanded = newCat.isNotBlank() && matchingCats.isNotEmpty(),
+            DropdownMenu(
+                expanded = newCat.isNotBlank() && matchingCats.isNotEmpty(),
 
-                    properties = PopupProperties(
-                        dismissOnBackPress = true,
-                        dismissOnClickOutside = true,
-                        focusable = false
-                    ),
+                properties = PopupProperties(
+                    dismissOnBackPress = true,
+                    dismissOnClickOutside = true,
+                    focusable = false
+                ),
 
-                    onDismissRequest = {
+                onDismissRequest = {
 
-                    }
-                ) {
-                    matchingCats.forEach { cat ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = cat.name
-                                )
-                            },
+                }
+            ) {
+                matchingCats.forEach { cat ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = cat.name,
+                                fontFamily = GoogleSansFlex.regular
+                            )
+                        },
 
-                            onClick = {
-                                newCat = ""
-                                selectedCatsState.addChip(Chip(cat.name))
-                            }
-                        )
-                    }
+                        onClick = {
+                            newCat = ""
+                            selectedCatsState.addChip(Chip(cat.name))
+                        }
+                    )
                 }
             }
         }
-        
+
         SelectionContainer(
             modifier = Modifier
                 .padding(
@@ -267,7 +321,7 @@ fun CustomizeAppDialog(
                     withStyle(SpanStyle(color = MaterialTheme.colorScheme.secondary)) {
                         append(app.packageName)
                         append("/")
-                        
+
                         if(app.activityName.startsWith(app.packageName)) {
                             append(app.activityName.substringAfter(app.packageName))
                         } else {
@@ -299,62 +353,61 @@ fun CustomizeAppDialog(
                     )
                 )
             }
-            
-            for(action in arrayOf<Triple<Int, String, () -> Unit>>(
-                Triple(
+
+            val actions = buildList<Triple<Int, String, () -> Unit>> {
+                add(Triple(
                     R.drawable.ic_settings_outlined,
                     "Settings"
                 ) {
                     context.startActivity(Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS, 
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.fromParts("package", app.packageName, null)
                     ))
-                },
+                })
 
-                Triple(
+                add(Triple(
                     R.drawable.ic_share_outlined,
                     "Share"
                 ) {
-                    shareApp(context, app.packageName)
-                },
+                    coroutineScope.launch {
+                        val intent = withContext(Dispatchers.IO) {
+                            createShareIntent(context, app.packageName)
+                        }
 
-                Triple(
-                    R.drawable.ic_delete_outlined,
-                    "Uninstall"
-                ) {
-                    context.startActivity(Intent(
-                        Intent.ACTION_DELETE, 
-                        Uri.fromParts("package", app.packageName, null)
-                    ))
-                },
+                        context.startActivity(intent)
+                    }
+                })
 
-                Triple(
+                if(app.isUninstallable) {
+                    // Preinstalled apps that cannot be removed get no uninstall button
+                    add(Triple(
+                        R.drawable.ic_delete_outlined,
+                        "Uninstall"
+                    ) {
+                        context.startActivity(Intent(
+                            Intent.ACTION_DELETE,
+                            Uri.fromParts("package", app.packageName, null)
+                        ))
+                    })
+                }
+
+                add(Triple(
                     R.drawable.ic_block,
                     "Hide"
                 ) {
                     isLoading = true
-                    
-                    coroutineScope.launch(Dispatchers.IO) {
-                        catLauncher.database.appCustomization.insert(
-                            DBAppCustomization(
-                                packageName = app.packageName,
-                                activityName = app.activityName,
-                                isHidden = true,
-                                customTitle = null
-                            )
-                        )
-                        
-                        onDismissRequest()
-                    }
-                }
-            )) {
+                    persistAndDismiss(hidden = true)
+                })
+            }
+
+            for(action in actions) {
                 Surface(
                     modifier = Modifier.weight(1f),
                     color = Color.Transparent,
                     contentColor = MaterialTheme.colorScheme.primary,
                     shape = RoundedCornerShape(16.dp),
                     onClick = action.third
-                ) { 
+                ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -365,7 +418,7 @@ fun CustomizeAppDialog(
                             painter = painterResource(action.first),
                             contentDescription = null,
                         )
-                        
+
                         Text(
                             style = MaterialTheme.typography.bodyMedium,
                             fontFamily = buttonFont,
@@ -375,14 +428,16 @@ fun CustomizeAppDialog(
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 
-private fun shareApp(context: Context, packageName: String) {
+private fun createShareIntent(context: Context, packageName: String): Intent {
     val pm = context.packageManager
     val appInfo = pm.getApplicationInfo(packageName, 0)
     val splits = appInfo.splitSourceDirs
-    
+
     val outputFile: File
     val mimeType: String
 
@@ -398,11 +453,11 @@ private fun shareApp(context: Context, packageName: String) {
                 input.copyTo(output)
             }
         }
-        
+
         mimeType = "application/vnd.android.package-archive"
     }
-    
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+
+    return Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
         type = mimeType
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(
@@ -410,7 +465,7 @@ private fun shareApp(context: Context, packageName: String) {
             "${context.packageName}.provider",
             outputFile
         ))
-    }, "Share App"))
+    }, "Share App")
 }
 
 private fun zipFiles(srcFilePaths: List<String>, destFile: File) {
@@ -430,7 +485,7 @@ private fun zipFiles(srcFilePaths: List<String>, destFile: File) {
 @Composable
 private fun CustomizeAppDialogPreview() {
     val icon = painterResource(R.drawable.bocchi)
-    
+
     val app = remember {
         App(
             packageName = "",

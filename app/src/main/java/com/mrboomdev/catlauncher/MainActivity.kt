@@ -13,7 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -40,17 +40,24 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.idapgroup.snowfall.snowfall
-import com.mrboomdev.catlauncher.data.entity.intent
+import com.mrboomdev.catlauncher.data.currentLauncherPreferences
+import com.mrboomdev.catlauncher.data.entity.start
 import com.mrboomdev.catlauncher.ui.screens.CatsScreen
+import com.mrboomdev.catlauncher.ui.screens.HiddenAppsScreen
 import com.mrboomdev.catlauncher.ui.screens.HomeScreen
+import com.mrboomdev.catlauncher.ui.screens.SettingsScreen
 import com.mrboomdev.catlauncher.ui.theme.CatLauncherTheme
 import com.mrboomdev.catlauncher.ui.theme.GoogleSansFlex
+import com.mrboomdev.catlauncher.ui.theme.LocalLauncherAppearance
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,23 +77,49 @@ private fun App() {
     val catApp = currentCatLauncher()
     val isLoading by catApp.isLoading.collectAsState()
     val catsWithApps by catApp.catsWithApps.collectAsState()
+    val appearance by currentLauncherPreferences().appearance.collectAsState()
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    // 0 = launcher, 1 = settings, 2 = hidden apps (the only settings sub-screen)
+    var screen by rememberSaveable { mutableIntStateOf(0) }
     val pagerState = rememberPagerState { 2 }
     val coroutineScope = rememberCoroutineScope()
-    val catsListState = rememberLazyListState()
+    val catsListState = rememberLazyGridState()
     val searchFocusRequester = remember { FocusRequester() }
     val searchInteractionSource = remember { MutableInteractionSource() }
 
+    fun navigateToPage(page: Int) {
+        if(pagerState.currentPage == page && abs(pagerState.currentPageOffsetFraction) < 0.001f) {
+            return
+        }
+
+        coroutineScope.launch {
+            try {
+                pagerState.animateScrollToPage(page)
+            } catch(c: CancellationException) {
+                // A drag or another scroll animation took over. If the scope
+                // itself was cancelled, the cancellation must be propagated.
+                if(!coroutineScope.isActive) {
+                    throw c
+                }
+            }
+        }
+    }
+
     val filteredCats = remember(searchQuery, catsWithApps) {
-        catsWithApps.map { (cat, apps) ->
+        val query = searchQuery.trim()
+
+        if(query.isEmpty()) {
+            catsWithApps
+        } else catsWithApps.map { (cat, apps) ->
             cat to apps.filter { app ->
-                app.title.trim().contains(
-                    other = searchQuery.trim(),
+                app.title.contains(
+                    other = query,
                     ignoreCase = true
                 )
             }
         }.filter { (_, apps) ->
-            // Hide empty categories
+            // Hide categories without search results. Custom categories stay
+            // visible when not searching so that new ones can be filled in.
             apps.isNotEmpty()
         }
     }
@@ -98,23 +131,71 @@ private fun App() {
         }
     }
     
-    LaunchedEffect(Unit) { 
+    LaunchedEffect(searchInteractionSource) { 
         searchInteractionSource.interactions.collect { interaction ->
-            if(interaction is PressInteraction.Release) {
-                coroutineScope.launch { 
-                    pagerState.animateScrollToPage(1)
-                }
+            if(interaction is PressInteraction.Release && pagerState.currentPage == 0) {
+                navigateToPage(1)
             }
         }
     }
 
-    BackHandler(enabled = pagerState.currentPage != 0) { 
-        coroutineScope.launch { 
-            pagerState.animateScrollToPage(0)
+    BackHandler(enabled = screen == 0 && pagerState.currentPage != 0) { 
+        navigateToPage(0)
+    }
+
+    // Safety net: never leave the pager stuck between pages (both visible).
+    // This can happen when an animated scroll is cancelled mid-flight.
+    LaunchedEffect(screen, pagerState.isScrollInProgress) {
+        if(screen != 0 || pagerState.isScrollInProgress) {
+            return@LaunchedEffect
+        }
+
+        // Let a just-started settle win before interfering
+        delay(150)
+
+        if(!pagerState.isScrollInProgress && abs(pagerState.currentPageOffsetFraction) > 0.001f) {
+            pagerState.scrollToPage(pagerState.settledPage)
+        }
+    }
+
+    // The pager is removed from composition while settings are open. An
+    // animation cancelled at that point leaves a fractional offset behind.
+    LaunchedEffect(screen) {
+        if(screen != 0) {
+            return@LaunchedEffect
+        }
+
+        delay(150)
+
+        if(abs(pagerState.currentPageOffsetFraction) > 0.001f) {
+            pagerState.scrollToPage(pagerState.settledPage)
+        }
+    }
+
+    BackHandler(enabled = screen != 0) {
+        screen = when(screen) {
+            2 -> 1
+            else -> 0
         }
     }
     
     CatLauncherTheme {
+        when(screen) {
+            2 -> {
+                HiddenAppsScreen(onBack = { screen = 1 })
+                return@CatLauncherTheme
+            }
+
+            1 -> {
+                SettingsScreen(
+                    onBack = { screen = 0 },
+                    onOpenHiddenApps = { screen = 2 }
+                )
+
+                return@CatLauncherTheme
+            }
+        }
+
         if(isLoading) {
             Dialog({}) {
                 LoadingIndicator()
@@ -124,12 +205,6 @@ private fun App() {
         }
 
         Box {
-            Spacer(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .snowfall()
-            )
-            
             Scaffold(
                 containerColor = Color.Transparent,
                 bottomBar = {
@@ -155,10 +230,8 @@ private fun App() {
                         onClick = {
                             searchFocusRequester.requestFocus()
                             keyboardController?.show()
-                            
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(1)
-                            }
+
+                            navigateToPage(1)
                         }
                     ) {
                         Row(
@@ -193,9 +266,7 @@ private fun App() {
                                 ),
                                 
                                 keyboardActions = KeyboardActions { 
-                                    if(filteredCats.isNotEmpty()) {
-                                        context.startActivity(filteredCats[0].second[0].intent)
-                                    }
+                                    filteredCats.firstOrNull()?.second?.firstOrNull()?.start(context)
                                 },
                                 
                                 decorationBox = {
@@ -255,33 +326,33 @@ private fun App() {
                                         }
                                     )
                                     
-                                    if(false) {
-                                        DropdownMenuItem(
-                                            contentPadding = PaddingValues(
-                                                start = 16.dp,
-                                                end = 32.dp
-                                            ),
+                                    DropdownMenuItem(
+                                        contentPadding = PaddingValues(
+                                            start = 16.dp,
+                                            end = 32.dp
+                                        ),
 
-                                            leadingIcon = {
-                                                Icon(
-                                                    modifier = Modifier.size(24.dp),
-                                                    painter = painterResource(R.drawable.ic_settings_outlined),
-                                                    contentDescription = null
-                                                )
-                                            },
+                                        leadingIcon = {
+                                            Icon(
+                                                modifier = Modifier.size(24.dp),
+                                                painter = painterResource(R.drawable.ic_settings_outlined),
+                                                contentDescription = null
+                                            )
+                                        },
 
-                                            text = {
-                                                Text(
-                                                    fontFamily = GoogleSansFlex.regular,
-                                                    text = "Settings"
-                                                )
-                                            },
+                                        text = {
+                                            Text(
+                                                fontFamily = GoogleSansFlex.regular,
+                                                text = "Settings"
+                                            )
+                                        },
 
-                                            onClick = {
-
-                                            }
-                                        )
-                                    }
+                                        onClick = {
+                                            showOptions = false
+                                            keyboardController?.hide()
+                                            screen = 1
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -291,25 +362,28 @@ private fun App() {
                 VerticalPager(
                     modifier = Modifier.fillMaxSize(),
                     state = pagerState,
-                    pageNestedScrollConnection = remember {
-                        object : NestedScrollConnection {
-                            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                                // currentPageOffsetFraction ranges from -0.5 to 0.5
-                                // If we are on page 1 (index 1), an offset of -0.1 means 
-                                // page 0 is visible by 10%.
-                                if(pagerState.currentPage == 1 && pagerState.currentPageOffsetFraction <= -0.1f) {
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(0)
-                                    }
-                                }
 
-                                return super.onPostFling(consumed, available)
-                            }
-                        }
-                    }
+                    // Even a 1% drag flips the drawer open/closed. The
+                    // threshold is a fraction of the page size.
+                    flingBehavior = PagerDefaults.flingBehavior(
+                        state = pagerState,
+                        snapPositionalThreshold = 0.01f
+                    )
                 ) { index ->
                     when(index) {
-                        0 -> HomeScreen(contentPadding)
+                        0 -> {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                // Snow is expensive to animate, so only the home screen gets it
+                                Spacer(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .snowfall()
+                                )
+
+                                HomeScreen(contentPadding)
+                            }
+                        }
+
                         1 -> {
                             if(filteredCats.isEmpty()) {
                                 Column(
@@ -349,9 +423,12 @@ private fun App() {
                                 return@VerticalPager
                             }
                             
-                            CompositionLocalProvider(LocalOverscrollFactory provides null) {
+                            CompositionLocalProvider(
+                                LocalLauncherAppearance provides appearance,
+                                LocalOverscrollFactory provides null
+                            ) {
                                 CatsScreen(
-                                    listState = catsListState,
+                                    gridState = catsListState,
                                     catsWithApps = filteredCats,
                                     contentPadding = WindowInsets(
                                         left = contentPadding.calculateLeftPadding(LocalLayoutDirection.current),

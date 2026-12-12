@@ -52,7 +52,8 @@ fun HomeScreen(contentPadding: PaddingValues) {
                 calendar.get(Calendar.MINUTE)
             )
 
-            delay(60_000)
+            // Align the next update with the actual start of the next minute
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
         }
     }
     

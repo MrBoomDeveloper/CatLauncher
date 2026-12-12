@@ -6,8 +6,9 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.ResolveInfo
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.ui.graphics.painter.Painter
-import com.google.accompanist.drawablepainter.DrawablePainter
+import com.mrboomdev.catlauncher.ui.components.AppIconPainter
 
 data class App(
     val packageName: String,
@@ -16,8 +17,14 @@ data class App(
     val title: String,
     val ogTitle: String = title,
     val icon: Painter,
-    val cats: List<Int>
-)
+    val cats: List<Int>,
+    /** False for preinstalled apps that the user cannot uninstall. */
+    val isUninstallable: Boolean = true
+) {
+    /** Stable identifier of the launcher activity. */
+    val key: String
+        get() = "$packageName/$activityName"
+}
 
 fun ResolveInfo.toApp(
     context: Context
@@ -26,12 +33,16 @@ fun ResolveInfo.toApp(
         activityInfo.applicationInfo.packageName, 
         0
     )
+
+    val appFlags = packageInfo.applicationInfo?.flags ?: 0
+    val isSystemApp = appFlags and ApplicationInfo.FLAG_SYSTEM != 0
+    val isUpdatedSystemApp = appFlags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
     
     return App(
         packageName = activityInfo.applicationInfo.packageName,
         activityName = activityInfo.name,
         title = loadLabel(context.packageManager).toString(),
-        icon = DrawablePainter(loadIcon(context.packageManager)),
+        icon = AppIconPainter(loadIcon(context.packageManager)),
 
         version = buildString {
             append(packageInfo.versionName)
@@ -46,6 +57,8 @@ fun ResolveInfo.toApp(
 
             append(")")
         },
+
+        isUninstallable = !isSystemApp || isUpdatedSystemApp,
 
         cats = if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             packageInfo.applicationInfo!!.category.let { category ->
@@ -76,3 +89,19 @@ val App.intent: Intent
         flags = (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         addCategory(Intent.CATEGORY_LAUNCHER)
     }
+
+/**
+ * Opens the app, showing a message instead of crashing when it was removed
+ * or disabled after the app list was loaded.
+ */
+fun App.start(context: Context) {
+    try {
+        context.startActivity(intent)
+    } catch(e: Exception) {
+        Toast.makeText(
+            context,
+            "Couldn't open $title",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+}

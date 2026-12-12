@@ -79,7 +79,6 @@ dependencies {
     implementation(libs.room3.runtime)
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
-    implementation("com.google.accompanist:accompanist-drawablepainter:0.37.3")
     implementation("io.github.dokar3:chiptextfield-m3:0.7.3")
     implementation("com.github.idapgroup:Snowfall:0.9.10")
     implementation("com.cheonjaeung.compose.grid:grid:2.9.0")

@@ -15,6 +15,12 @@ interface DBAppCustomizationDao {
     @Query("SELECT * FROM app_customization")
     suspend fun getAll(): List<DBAppCustomization>
 
+    @Query("SELECT * FROM app_customization WHERE package_name = :packageName AND activity_name = :activityName")
+    suspend fun get(packageName: String, activityName: String): DBAppCustomization?
+
     @Query("SELECT * FROM app_customization")
     fun observeAll(): Flow<List<DBAppCustomization>>
+
+    @Query("DELETE FROM app_customization WHERE package_name = :packageName")
+    suspend fun deleteForPackage(packageName: String)
 }
