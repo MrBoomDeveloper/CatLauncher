@@ -1,12 +1,12 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.FileInputStream
+import java.lang.module.ModuleFinder.compose
 import java.util.*
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
-    id("com.google.devtools.ksp") version "2.3.6"
+    alias(libs.plugins.compose)
+    alias(libs.plugins.ksp)
 }
 
 val keystoreProperties = Properties().apply {
@@ -17,16 +17,21 @@ val keystoreProperties = Properties().apply {
 
 android {
     namespace = "com.mrboomdev.catlauncher"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.mrboomdev.catlauncher"
-        minSdk = 24
-        targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
         manifestPlaceholders["app_name"] = "CatLauncher"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        //noinspection EditedTargetSdkVersion
+        targetSdk = 37
+        compileSdk = 37
+        compileSdkMinor = 1
+        minSdk = 24
+
+        versionName = "1.0.0"
+        versionCode = 1
     }
 
     signingConfigs {
@@ -66,27 +71,25 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.activity.compose)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.ui)
-    implementation(libs.androidx.ui.graphics)
-    implementation(libs.androidx.ui.tooling.preview)
-    implementation(libs.androidx.material3)
-    implementation("androidx.room3:room3-runtime:3.0.0-alpha01")
-    implementation("androidx.navigation3:navigation3-runtime:1.0.1")
-    implementation("androidx.navigation3:navigation3-ui:1.0.1")
-    implementation("com.cheonjaeung.compose.grid:grid:2.7.0")
+    implementation(libs.compose.activity)
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.graphics)
+    implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.compose.material3)
+    implementation(libs.room3.runtime)
+    implementation(libs.navigation3.runtime)
+    implementation(libs.navigation3.ui)
     implementation("com.google.accompanist:accompanist-drawablepainter:0.37.3")
-    implementation("io.github.dokar3:chiptextfield-m3:0.7.2-alpha01")
+    implementation("io.github.dokar3:chiptextfield-m3:0.7.3")
     implementation("com.github.idapgroup:Snowfall:0.9.10")
-    ksp("androidx.room3:room3-compiler:3.0.0-alpha01")
+    implementation("com.cheonjaeung.compose.grid:grid:2.9.0")
+    ksp(libs.room3.compiler)
     testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.junit.android)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.ui.test.junit4)
-    debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.tooling)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
 
 kotlin {

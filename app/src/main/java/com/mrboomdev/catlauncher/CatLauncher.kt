@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.executeSQL
+import androidx.sqlite.execSQL
 import com.mrboomdev.catlauncher.data.db.CatLauncherDatabase
 import com.mrboomdev.catlauncher.data.entity.App
 import com.mrboomdev.catlauncher.data.entity.DBCat
@@ -30,7 +30,7 @@ class CatLauncher(private val context: Context) {
     ).apply {
         addCallback(object : RoomDatabase.Callback() {
             override suspend fun onCreate(connection: SQLiteConnection) {
-                connection.executeSQL("""
+                connection.execSQL("""
                     INSERT INTO cat(
                         id,
                         name
@@ -40,7 +40,7 @@ class CatLauncher(private val context: Context) {
                     )
                 """)
 
-                connection.executeSQL("""
+                connection.execSQL("""
                     INSERT INTO cat(
                         id,
                         name
@@ -50,7 +50,7 @@ class CatLauncher(private val context: Context) {
                     )
                 """)
 
-                connection.executeSQL("""
+                connection.execSQL("""
                     INSERT INTO cat(
                         id,
                         name
@@ -60,7 +60,7 @@ class CatLauncher(private val context: Context) {
                     )
                 """)
 
-                connection.executeSQL("""
+                connection.execSQL("""
                     INSERT INTO cat(
                         id,
                         name
@@ -70,7 +70,7 @@ class CatLauncher(private val context: Context) {
                     )
                 """)
 
-                connection.executeSQL("""
+                connection.execSQL("""
                     INSERT INTO cat(
                         id,
                         name
@@ -80,7 +80,7 @@ class CatLauncher(private val context: Context) {
                     )
                 """)
 
-                connection.executeSQL("""
+                connection.execSQL("""
                     INSERT INTO cat(
                         id,
                         name
@@ -90,7 +90,7 @@ class CatLauncher(private val context: Context) {
                     )
                 """)
 
-                connection.executeSQL("""
+                connection.execSQL("""
                     INSERT INTO cat(
                         id,
                         name
@@ -100,7 +100,7 @@ class CatLauncher(private val context: Context) {
                     )
                 """)
 
-                connection.executeSQL("""
+                connection.execSQL("""
                     INSERT INTO cat(
                         id,
                         name
@@ -110,7 +110,7 @@ class CatLauncher(private val context: Context) {
                     )
                 """)
 
-                connection.executeSQL("""
+                connection.execSQL("""
                     INSERT INTO cat(
                         id,
                         name
