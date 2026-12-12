@@ -28,23 +28,35 @@ fun CatHeader(
     modifier: Modifier = Modifier,
     cat: DBCat,
     appCount: Int,
+    /** Transparent when the header sits inside a card of its own category. */
+    backgroundColor: Color = Color(0x99000000),
+    onSetIcon: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0x99000000))
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .background(backgroundColor)
+            .padding(horizontal = 16.dp)
+            .padding(top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(
-            modifier = Modifier.size(24.dp),
-            painter = painterResource(cat.icon ?: cat.defaultIcon),
-            contentDescription = null,
-            tint = Color.White
-        )
+        if(cat.symbol != null) {
+            SymbolIcon(
+                codepoint = cat.symbol,
+                size = 24.dp,
+                color = Color.White
+            )
+        } else {
+            Icon(
+                modifier = Modifier.size(24.dp),
+                painter = painterResource(cat.icon ?: cat.defaultIcon),
+                contentDescription = null,
+                tint = Color.White
+            )
+        }
 
         Text(
             modifier = Modifier.weight(1f),
@@ -75,7 +87,7 @@ fun CatHeader(
             )
         }
 
-        if(onRename != null || onDelete != null) {
+        if(onSetIcon != null || onRename != null || onDelete != null) {
             Box {
                 var showOptions by remember { mutableStateOf(false) }
 
@@ -96,6 +108,35 @@ fun CatHeader(
                     onDismissRequest = { showOptions = false },
                     shape = RoundedCornerShape(32.dp)
                 ) {
+                    if(onSetIcon != null) {
+                        DropdownMenuItem(
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 32.dp
+                            ),
+
+                            leadingIcon = {
+                                Icon(
+                                    modifier = Modifier.size(24.dp),
+                                    painter = painterResource(R.drawable.ic_image_outlined),
+                                    contentDescription = null
+                                )
+                            },
+
+                            text = {
+                                Text(
+                                    fontFamily = GoogleSansFlex.regular,
+                                    text = "Icon"
+                                )
+                            },
+
+                            onClick = {
+                                showOptions = false
+                                onSetIcon()
+                            }
+                        )
+                    }
+
                     if(onRename != null) {
                         DropdownMenuItem(
                             contentPadding = PaddingValues(
@@ -189,6 +230,7 @@ private fun CatHeaderPreview() {
             name = "Chat"
         ),
         appCount = 15,
+        onSetIcon = {},
         onRename = {},
         onDelete = {}
     )

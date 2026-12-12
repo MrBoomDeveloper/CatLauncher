@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.util.Log
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -41,7 +43,11 @@ import com.mrboomdev.catlauncher.R
 import com.mrboomdev.catlauncher.currentCatLauncher
 import com.mrboomdev.catlauncher.data.entity.App
 import com.mrboomdev.catlauncher.data.entity.DBCat
+import com.mrboomdev.catlauncher.ui.components.AppIconPainter
+import com.mrboomdev.catlauncher.ui.components.rememberThemedIcon
 import com.mrboomdev.catlauncher.ui.theme.GoogleSansFlex
+import com.mrboomdev.catlauncher.ui.theme.LocalLauncherAppearance
+import com.mrboomdev.catlauncher.ui.theme.iconShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,6 +69,13 @@ fun CustomizeAppDialog(
     val selectedCatsState = rememberChipTextFieldState<Chip>()
     val newTitle = rememberTextFieldState(if(app.title != app.ogTitle) app.title else "")
     val allCats by catLauncher.cats.collectAsState()
+    val appearance = LocalLauncherAppearance.current
+    val iconPainter = app.icon as? AppIconPainter
+    val hasMonochrome = remember(app.icon) { iconPainter?.hasMonochrome == true }
+    val isThemable = remember(app.icon) { iconPainter?.themedPainter != null }
+    var themedIcon by remember { mutableStateOf(app.themedIcon ?: hasMonochrome) }
+    val headerIcon = rememberThemedIcon(app, useThemedIcon = themedIcon)
+    val headerShape = appearance.iconShape()
     // Categories created from this dialog; their id may not have reached
     // [allCats] yet when the dialog is dismissed.
     val createdCats = remember { mutableStateMapOf<String, Int>() }
@@ -159,9 +172,16 @@ fun CustomizeAppDialog(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(headerShape)
+                    .then(if(headerIcon.background != null) {
+                        Modifier.background(headerIcon.background!!, headerShape)
+                    } else Modifier),
+
                 contentScale = ContentScale.Fit,
-                painter = app.icon,
+                painter = headerIcon.painter,
+                colorFilter = headerIcon.tint,
                 contentDescription = null
             )
 
@@ -306,7 +326,46 @@ fun CustomizeAppDialog(
             }
         }
 
-        SelectionContainer(
+        if(appearance.themedIcons && isThemable) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Themed icon",
+                        fontFamily = GoogleSansFlex.regular
+                    )
+
+                    Text(
+                        text = if(hasMonochrome) {
+                            "Monochrome icon provided by the app"
+                        } else {
+                            "Use the icon in the system color"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = GoogleSansFlex.regular
+                    )
+                }
+
+                Switch(
+                    checked = themedIcon,
+                    onCheckedChange = { value ->
+                        themedIcon = value
+
+                        coroutineScope.launch(Dispatchers.IO) {
+                            catLauncher.setAppThemedIcon(app, value)
+                        }
+                    }
+                )
+            }
+        }
+
+        if(appearance.developerMode) SelectionContainer(
             modifier = Modifier
                 .padding(
                     horizontal = 16.dp,

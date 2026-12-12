@@ -19,7 +19,12 @@ data class App(
     val icon: Painter,
     val cats: List<Int>,
     /** False for preinstalled apps that the user cannot uninstall. */
-    val isUninstallable: Boolean = true
+    val isUninstallable: Boolean = true,
+    /**
+     * Whether this app uses a themed icon. Null means it is decided by the
+     * app itself: themed when it declares a monochrome layer.
+     */
+    val themedIcon: Boolean? = null
 ) {
     /** Stable identifier of the launcher activity. */
     val key: String

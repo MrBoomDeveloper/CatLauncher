@@ -1,5 +1,8 @@
 package com.mrboomdev.catlauncher.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -14,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,11 +41,13 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    onOpenHiddenApps: () -> Unit
+    onOpenHiddenApps: () -> Unit,
+    onOpenCategoriesOrder: () -> Unit
 ) {
+    val context = LocalContext.current
     val catLauncher = currentCatLauncher()
     val preferences = currentLauncherPreferences()
-    val cats by catLauncher.cats.collectAsState()
+    val cats by catLauncher.orderedCats.collectAsState()
     val hiddenApps by catLauncher.hiddenApps.collectAsState()
     val appearance by preferences.appearance.collectAsState()
     val coroutineScope = rememberCoroutineScope()
@@ -165,8 +171,49 @@ fun SettingsScreen(
                     )
                 }
 
+                item(key = "default_launcher") {
+                    SettingsRow(
+                        icon = R.drawable.ic_settings_outlined,
+                        title = "Default launcher",
+                        subtitle = "Open the system screen to pick the home app",
+                        onClick = { openHomeSettings(context) }
+                    )
+                }
+
+                item(key = "developer_section") {
+                    SectionLabel("Developer")
+                }
+
+                item(key = "developer_mode") {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0x99000000)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            SwitchRow(
+                                title = "Developer mode",
+                                checked = appearance.developerMode,
+                                onCheckedChange = preferences::setDeveloperMode
+                            )
+                        }
+                    }
+                }
+
                 item(key = "categories_section") {
                     SectionLabel("Categories")
+                }
+
+                item(key = "categories_order") {
+                    SettingsRow(
+                        icon = R.drawable.ic_reorder,
+                        title = "Categories order",
+                        subtitle = "Drag categories to change how they are listed",
+                        onClick = onOpenCategoriesOrder
+                    )
                 }
 
                 items(customCats, key = { cat -> "cat:${cat.id}" }) { cat ->
@@ -518,7 +565,68 @@ private fun AppearanceControls(
                     fontFamily = GoogleSansFlex.regular
                 )
             }
+
+            SwitchRow(
+                title = "Dock labels",
+                checked = appearance.dockLabels,
+                onCheckedChange = preferences::setDockLabels
+            )
+
+            SwitchRow(
+                title = "Snow",
+                checked = appearance.snowEnabled,
+                onCheckedChange = preferences::setSnowEnabled
+            )
+
+            SwitchRow(
+                title = "Themed icons",
+                checked = appearance.themedIcons,
+                onCheckedChange = preferences::setThemedIcons
+            )
         }
+    }
+}
+
+/** Opens the system screen where the default home app is chosen. */
+private fun openHomeSettings(context: Context) {
+    val candidates = listOf(
+        Intent(Settings.ACTION_HOME_SETTINGS),
+        Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+    )
+
+    for(intent in candidates) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        if(intent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(intent)
+            return
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            color = Color.White,
+            fontFamily = GoogleSansFlex.regular
+        )
+
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
     }
 }
 

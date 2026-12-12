@@ -13,6 +13,7 @@ import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import com.mrboomdev.catlauncher.data.LauncherPreferences
 import com.mrboomdev.catlauncher.data.db.CatLauncherDatabase
 import com.mrboomdev.catlauncher.data.entity.App
 import com.mrboomdev.catlauncher.data.entity.DBAppCat
@@ -46,7 +47,8 @@ class CatLauncher(private val context: Context) {
             DBCat.SYSTEM_NEWS to "News",
             DBCat.SYSTEM_PRODUCTIVITY to "Productivity",
             DBCat.SYSTEM_SOCIAL to "Social",
-            DBCat.SYSTEM_VIDEOS to "Videos"
+            DBCat.SYSTEM_VIDEOS to "Videos",
+            DBCat.DOCK to "Dock"
         )
     }
 
@@ -64,6 +66,12 @@ class CatLauncher(private val context: Context) {
                     PRIMARY KEY(`package_name`, `activity_name`, `cat_id`)
                 )
             """)
+        }, Migration(2, 3) { connection ->
+            // Category icons can now be a Material Symbols codepoint
+            connection.execSQL("ALTER TABLE `cat` ADD COLUMN `symbol` INTEGER")
+        }, Migration(3, 4) { connection ->
+            // Per-app opt-in for themed icons
+            connection.execSQL("ALTER TABLE `app_customization` ADD COLUMN `themed_icon` INTEGER")
         })
 
         addCallback(object : RoomDatabase.Callback() {
@@ -77,6 +85,9 @@ class CatLauncher(private val context: Context) {
             }
         })
     }.build()
+
+    private val preferences = (context.applicationContext as? CatApplication)?.preferences
+        ?: LauncherPreferences(context.applicationContext)
 
     private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refreshMutex = Mutex()
@@ -121,10 +132,37 @@ class CatLauncher(private val context: Context) {
             app.copy(
                 title = custom?.customTitle ?: app.title,
                 ogTitle = app.title,
+                themedIcon = custom?.themedIcon,
                 // Fall back to the category declared by the app itself
                 cats = assignedMap[key] ?: app.cats
             )
         }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }).toList()
+    }.stateIn(
+        scope = GlobalScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    /**
+     * Apps that were put into the dock category, ordered the way the user
+     * arranged them by dragging. Apps that have no stored position yet keep
+     * the alphabetical order of the drawer.
+     */
+    val dockApps = combine(customApps, preferences.dockOrder) { apps, order ->
+        val positions = order.withIndex().associate { (index, key) -> key to index }
+
+        apps.filter { DBCat.DOCK in it.cats }
+            .sortedWith { first, second ->
+                val firstPosition = positions[first.key]
+                val secondPosition = positions[second.key]
+
+                when {
+                    firstPosition != null && secondPosition != null -> firstPosition.compareTo(secondPosition)
+                    firstPosition != null -> -1
+                    secondPosition != null -> 1
+                    else -> 0
+                }
+            }
     }.stateIn(
         scope = GlobalScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -156,12 +194,40 @@ class CatLauncher(private val context: Context) {
     )
 
     /**
+     * Categories ordered the way the user arranged them in the settings.
+     * Categories that have no stored position yet keep the database order.
+     */
+    val orderedCats = combine(cats, preferences.catsOrder) { currentCats, order ->
+        if(order.isEmpty()) {
+            return@combine currentCats
+        }
+
+        val positions = order.withIndex().associate { (index, id) -> id to index }
+
+        currentCats.sortedWith { first, second ->
+            val firstPosition = positions[first.id]
+            val secondPosition = positions[second.id]
+
+            when {
+                firstPosition != null && secondPosition != null -> firstPosition.compareTo(secondPosition)
+                firstPosition != null -> -1
+                secondPosition != null -> 1
+                else -> 0
+            }
+        }
+    }.stateIn(
+        scope = GlobalScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    /**
      * Categories in the order they should appear in the app drawer together
      * with their apps. System categories disappear when empty, custom ones
      * stay visible so that they can be filled in.
      */
     val catsWithApps = combine(
-        cats,
+        orderedCats,
         customApps
     ) { currentCats, currentApps ->
         val knownIds = currentCats.mapTo(HashSet()) { it.id }
@@ -182,6 +248,11 @@ class CatLauncher(private val context: Context) {
         }
 
         val result = currentCats.mapNotNull { cat ->
+            if(cat.id == DBCat.DOCK) {
+                // The dock lives on the home screen, not in the drawer
+                return@mapNotNull null
+            }
+
             val apps = appsByCat[cat.id]
 
             if(apps.isNullOrEmpty() && cat.id <= 0) {
@@ -275,7 +346,8 @@ class CatLauncher(private val context: Context) {
             packageName = app.packageName,
             activityName = app.activityName,
             isHidden = hidden ?: existing?.isHidden ?: false,
-            customTitle = customTitle
+            customTitle = customTitle,
+            themedIcon = existing?.themedIcon
         ))
 
         if(categoryIds != null) {
@@ -303,7 +375,30 @@ class CatLauncher(private val context: Context) {
             packageName = app.packageName,
             activityName = app.activityName,
             isHidden = hidden,
-            customTitle = existing?.customTitle
+            customTitle = existing?.customTitle,
+            themedIcon = existing?.themedIcon
+        ))
+    }
+
+    /**
+     * Sets the per-app themed icon preference.
+     *
+     * @param themedIcon null to follow the app itself (themed when it
+     * declares a monochrome layer), true or false to force the choice.
+     */
+    suspend fun setAppThemedIcon(app: App, themedIcon: Boolean?) {
+        val existing = database.appCustomization.get(app.packageName, app.activityName)
+
+        if(existing == null && themedIcon == null) {
+            return
+        }
+
+        database.appCustomization.insert(DBAppCustomization(
+            packageName = app.packageName,
+            activityName = app.activityName,
+            isHidden = existing?.isHidden ?: false,
+            customTitle = existing?.customTitle,
+            themedIcon = themedIcon
         ))
     }
 
@@ -321,6 +416,21 @@ class CatLauncher(private val context: Context) {
         }
 
         database.cat.insert(cat.copy(name = name.trim()))
+    }
+
+    /**
+     * Sets the icon of a custom category.
+     *
+     * @param symbol Codepoint of a bundled Material Symbols icon, null to
+     * fall back to the default icon.
+     */
+    suspend fun setCatIcon(cat: DBCat, symbol: Int?) {
+        if(cat.id <= 0) {
+            // System categories cannot be modified
+            return
+        }
+
+        database.cat.insert(cat.copy(icon = null, symbol = symbol))
     }
 
     suspend fun deleteCat(cat: DBCat) {

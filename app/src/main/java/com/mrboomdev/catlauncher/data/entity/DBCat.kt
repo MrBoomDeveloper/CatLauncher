@@ -7,7 +7,9 @@ import androidx.room3.PrimaryKey
 data class DBCat(
     @PrimaryKey(autoGenerate = true) val id: Int,
     val name: String,
-    val icon: Int? = null
+    val icon: Int? = null,
+    /** Codepoint of a bundled Material Symbols icon, picked by the user. */
+    val symbol: Int? = null
 ) {
     companion object {
         /** Pseudo category used only at runtime for apps that belong to no category. */
@@ -21,5 +23,8 @@ data class DBCat(
         const val SYSTEM_PRODUCTIVITY = -7
         const val SYSTEM_SOCIAL = -8
         const val SYSTEM_VIDEOS = -9
+
+        /** Apps of this category are shown in the dock on the home screen. */
+        const val DOCK = -10
     }
 }

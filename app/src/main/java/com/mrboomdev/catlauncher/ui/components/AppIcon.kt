@@ -1,6 +1,7 @@
 package com.mrboomdev.catlauncher.ui.components
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,7 +14,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -41,6 +45,8 @@ fun AppIcon(
     onLongClick: (() -> Unit)? = null
 ) {
     val appearance = LocalLauncherAppearance.current
+    val themedIcon = rememberThemedIcon(app)
+
     val textMeasurer = rememberTextMeasurer()
     val maxWidthPx = with(LocalDensity.current) {
         appearance.iconSizeDp.dp.roundToPx()
@@ -75,13 +81,19 @@ fun AppIcon(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            val shape = appearance.iconShape()
+
             Image(
                 modifier = Modifier
-                    .clip(appearance.iconShape())
+                    .clip(shape)
+                    .then(if(themedIcon.background != null) {
+                        Modifier.background(themedIcon.background!!, shape)
+                    } else Modifier)
                     .fillMaxWidth()
                     .aspectRatio(1f),
                 contentScale = ContentScale.Fit,
-                painter = app.icon,
+                painter = themedIcon.painter,
+                colorFilter = themedIcon.tint,
                 contentDescription = null
             )
 
@@ -103,6 +115,46 @@ fun AppIcon(
         }
     }
 }
+
+/**
+ * Icon painter and tint to draw an app with.
+ *
+ * When themed icons are enabled, adaptive icons are drawn as a monochrome
+ * glyph over a tinted plate, both in the Material You colors.
+ *
+ * Apps that declare a monochrome layer are themed automatically; apps without
+ * one are only themed when the user opted in for that app in its menu.
+ */
+@Composable
+fun rememberThemedIcon(app: App, useThemedIcon: Boolean? = app.themedIcon): ThemedIcon {
+    val appearance = LocalLauncherAppearance.current
+    val painter = app.icon as? AppIconPainter
+    val hasMonochrome = remember(app.icon) { painter?.hasMonochrome == true }
+    val enabled = useThemedIcon ?: hasMonochrome
+
+    val themedPainter = remember(painter, enabled) {
+        if(enabled) painter?.themedPainter else null
+    }
+
+    return if(appearance.themedIcons && themedPainter != null) {
+        ThemedIcon(
+            painter = themedPainter,
+            tint = ColorFilter.tint(
+                MaterialTheme.colorScheme.onPrimaryContainer,
+                BlendMode.SrcIn
+            ),
+            background = MaterialTheme.colorScheme.primaryContainer
+        )
+    } else ThemedIcon(painter = app.icon, tint = null)
+}
+
+data class ThemedIcon(
+    val painter: Painter,
+    /** Tint applied to the painter itself, null for the original icon. */
+    val tint: ColorFilter?,
+    /** Plate drawn behind the themed glyph, null for the original icon. */
+    val background: Color? = null
+)
 
 @Preview(
     showBackground = true,

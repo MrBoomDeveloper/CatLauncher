@@ -23,6 +23,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mrboomdev.catlauncher.R
+import com.mrboomdev.catlauncher.currentCatLauncher
+import com.mrboomdev.catlauncher.data.currentLauncherPreferences
+import com.mrboomdev.catlauncher.data.entity.start
+import com.mrboomdev.catlauncher.ui.components.DockBar
+import com.mrboomdev.catlauncher.ui.theme.LocalLauncherAppearance
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.*
@@ -32,25 +37,19 @@ import java.util.*
 @Composable
 fun HomeScreen(contentPadding: PaddingValues) {
     val context = LocalContext.current
-    var currentTime by remember { mutableStateOf("") }
-    var currentDate by remember { mutableStateOf("") }
+    val catLauncher = currentCatLauncher()
+    val preferences = currentLauncherPreferences()
+    val dockApps by catLauncher.dockApps.collectAsState()
+    val appearance by preferences.appearance.collectAsState()
+    // Filled right away, so the clock is never drawn empty when the home
+    // screen is composed again on the way back from the drawer
+    var currentTime by remember { mutableStateOf(formatCurrentTime()) }
+    var currentDate by remember { mutableStateOf(formatCurrentDate()) }
 
     LaunchedEffect(Unit) { 
         while(true) {
-            val calendar = Calendar.getInstance()
-
-            @SuppressLint("SimpleDateFormat")
-            currentDate = SimpleDateFormat("EEE, MMM d").format(Date())
-
-            fun formatTimePart(timePart: Int) = if(timePart >= 10) {
-                timePart.toString()
-            } else "0${timePart}"
-            
-            currentTime = formatTimePart(
-                calendar.get(Calendar.HOUR_OF_DAY)
-            ) + "\n" + formatTimePart(
-                calendar.get(Calendar.MINUTE)
-            )
+            currentDate = formatCurrentDate()
+            currentTime = formatCurrentTime()
 
             // Align the next update with the actual start of the next minute
             delay(60_000L - System.currentTimeMillis() % 60_000L)
@@ -58,7 +57,8 @@ fun HomeScreen(contentPadding: PaddingValues) {
     }
     
     CompositionLocalProvider(
-        LocalContentColor provides Color.White
+        LocalContentColor provides Color.White,
+        LocalLauncherAppearance provides appearance
     ) {
         Column(
             modifier = Modifier
@@ -129,8 +129,35 @@ fun HomeScreen(contentPadding: PaddingValues) {
                     )
                 }
             }
+
+            DockBar(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+
+                apps = dockApps,
+                showLabels = appearance.dockLabels,
+                onAppClick = { app -> app.start(context) },
+
+                onReorder = { apps ->
+                    preferences.setDockOrder(apps.map { app -> app.key })
+                }
+            )
         }
     }
+}
+
+@SuppressLint("SimpleDateFormat")
+private fun formatCurrentDate(): String {
+    return SimpleDateFormat("EEE, MMM d").format(Date())
+}
+
+private fun formatCurrentTime(): String {
+    val calendar = Calendar.getInstance()
+
+    fun part(value: Int) = if(value >= 10) value.toString() else "0$value"
+
+    return part(calendar.get(Calendar.HOUR_OF_DAY)) + "\n" + part(calendar.get(Calendar.MINUTE))
 }
 
 @Preview(

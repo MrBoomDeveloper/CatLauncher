@@ -13,7 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -43,9 +43,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.idapgroup.snowfall.snowfall
+import com.mrboomdev.catlauncher.data.MathExpression
 import com.mrboomdev.catlauncher.data.currentLauncherPreferences
 import com.mrboomdev.catlauncher.data.entity.start
+import com.mrboomdev.catlauncher.ui.components.GoogleSearchCard
+import com.mrboomdev.catlauncher.ui.components.MathResultCard
+import com.mrboomdev.catlauncher.ui.components.Snowfall
+import com.mrboomdev.catlauncher.ui.components.openGoogleSearch
+import com.mrboomdev.catlauncher.ui.screens.CategoriesOrderScreen
 import com.mrboomdev.catlauncher.ui.screens.CatsScreen
 import com.mrboomdev.catlauncher.ui.screens.HiddenAppsScreen
 import com.mrboomdev.catlauncher.ui.screens.HomeScreen
@@ -55,23 +60,42 @@ import com.mrboomdev.catlauncher.ui.theme.GoogleSansFlex
 import com.mrboomdev.catlauncher.ui.theme.LocalLauncherAppearance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
+    /**
+     * Emits whenever the system asks the launcher to show its home screen,
+     * e.g. when the home button is pressed while the drawer or the settings
+     * are open.
+     */
+    private val homeRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            App()
+            App(homeRequests)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+
+        // The home button is the only launch that has to reset the UI
+        if(intent.categories?.contains(Intent.CATEGORY_HOME) == true) {
+            homeRequests.tryEmit(Unit)
         }
     }
 }
 
-@OptIn(ExperimentalTextApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalTextApi::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun App() {
+private fun App(homeRequests: Flow<Unit>) {
     val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val catApp = currentCatLauncher()
@@ -79,13 +103,16 @@ private fun App() {
     val catsWithApps by catApp.catsWithApps.collectAsState()
     val appearance by currentLauncherPreferences().appearance.collectAsState()
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    // 0 = launcher, 1 = settings, 2 = hidden apps (the only settings sub-screen)
+    // 0 = launcher, 1 = settings, 2 = hidden apps, 3 = categories order
     var screen by rememberSaveable { mutableIntStateOf(0) }
     val pagerState = rememberPagerState { 2 }
     val coroutineScope = rememberCoroutineScope()
-    val catsListState = rememberLazyGridState()
+    val catsListState = rememberLazyListState()
     val searchFocusRequester = remember { FocusRequester() }
     val searchInteractionSource = remember { MutableInteractionSource() }
+    val imeVisible = WindowInsets.isImeVisible
+    // Set while the keyboard is being dismissed on the way to the clock screen
+    var imeSuppressed by remember { mutableStateOf(false) }
 
     fun navigateToPage(page: Int) {
         if(pagerState.currentPage == page && abs(pagerState.currentPageOffsetFraction) < 0.001f) {
@@ -123,11 +150,62 @@ private fun App() {
             apps.isNotEmpty()
         }
     }
+
+    val trimmedQuery = searchQuery.trim()
+    val mathResult = remember(trimmedQuery) { MathExpression.evaluate(trimmedQuery) }
+
+    // Nothing installed matches the query: offer the same search on Google
+    val showGoogleCard = mathResult == null &&
+        trimmedQuery.isNotEmpty() &&
+        filteredCats.isEmpty()
     
     LaunchedEffect(pagerState.currentPage) {
         if(pagerState.currentPage == 0) {
             searchQuery = ""
             catsListState.animateScrollToItem(0)
+
+            // The clock screen never keeps the keyboard, it belongs to the drawer
+            searchFocusRequester.freeFocus()
+
+            if(imeVisible) {
+                imeSuppressed = true
+            }
+
+            keyboardController?.hide()
+        }
+    }
+
+    LaunchedEffect(imeVisible) {
+        if(!imeVisible) {
+            imeSuppressed = false
+        }
+    }
+
+    // While the keyboard is visible the drawer has to be the visible screen,
+    // except while it is still closing after a return to the clock screen
+    LaunchedEffect(imeVisible, pagerState.currentPage, screen) {
+        if(!imeVisible || screen != 0) {
+            return@LaunchedEffect
+        }
+
+        if(imeSuppressed) {
+            keyboardController?.hide()
+        } else if(pagerState.currentPage == 0) {
+            navigateToPage(1)
+        }
+    }
+
+    // The home button always lands on the clock screen, even when the
+    // drawer, the search or the settings were open
+    LaunchedEffect(homeRequests) {
+        homeRequests.collect {
+            keyboardController?.hide()
+            searchFocusRequester.freeFocus()
+
+            screen = 0
+            searchQuery = ""
+            pagerState.scrollToPage(0)
+            catsListState.scrollToItem(0)
         }
     }
     
@@ -174,7 +252,7 @@ private fun App() {
 
     BackHandler(enabled = screen != 0) {
         screen = when(screen) {
-            2 -> 1
+            2, 3 -> 1
             else -> 0
         }
     }
@@ -186,10 +264,16 @@ private fun App() {
                 return@CatLauncherTheme
             }
 
+            3 -> {
+                CategoriesOrderScreen(onBack = { screen = 1 })
+                return@CatLauncherTheme
+            }
+
             1 -> {
                 SettingsScreen(
                     onBack = { screen = 0 },
-                    onOpenHiddenApps = { screen = 2 }
+                    onOpenHiddenApps = { screen = 2 },
+                    onOpenCategoriesOrder = { screen = 3 }
                 )
 
                 return@CatLauncherTheme
@@ -214,145 +298,177 @@ private fun App() {
                         } else Color(0xCC000000)
                     )
                     
-                    Surface(
-                        modifier = Modifier
-                            .windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(
-                                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
-                                )
+                    Column(
+                        modifier = Modifier.windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
                             )
-                            .padding(16.dp),
-                        
-                        shape = RoundedCornerShape(32.dp),
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        color = backgroundColor,
-                        
-                        onClick = {
-                            searchFocusRequester.requestFocus()
-                            keyboardController?.show()
-
-                            navigateToPage(1)
-                        }
+                        )
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                modifier = Modifier.size(24.dp),
-                                painter = painterResource(R.drawable.ic_search),
-                                contentDescription = null
-                            )
+                        val cardModifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
 
-                            BasicTextField(
+                        if(mathResult != null) {
+                            MathResultCard(
+                                modifier = cardModifier,
+                                expression = trimmedQuery,
+                                result = mathResult
+                            )
+                        } else if(showGoogleCard) {
+                            GoogleSearchCard(
+                                modifier = cardModifier,
+                                query = trimmedQuery,
+
+                                onClick = {
+                                    keyboardController?.hide()
+                                    openGoogleSearch(context, trimmedQuery)
+                                }
+                            )
+                        }
+
+                        Surface(
+                            modifier = Modifier
+                                .padding(16.dp),
+                            
+                            shape = RoundedCornerShape(32.dp),
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = backgroundColor,
+                            
+                            onClick = {
+                                searchFocusRequester.requestFocus()
+                                keyboardController?.show()
+    
+                                navigateToPage(1)
+                            }
+                        ) {
+                            Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .focusRequester(searchFocusRequester),
-                                
-                                interactionSource = searchInteractionSource,
-                                value = searchQuery,
-                                onValueChange = { text -> searchQuery = text },
-                                
-                                textStyle = LocalTextStyle.current.copy(
-                                    fontFamily = GoogleSansFlex.regular,
-                                    color = LocalContentColor.current
-                                ),
-                                
-                                keyboardOptions = KeyboardOptions(
-                                    imeAction = ImeAction.Search
-                                ),
-                                
-                                keyboardActions = KeyboardActions { 
-                                    filteredCats.firstOrNull()?.second?.firstOrNull()?.start(context)
-                                },
-                                
-                                decorationBox = {
-                                    it()
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    modifier = Modifier.size(24.dp),
+                                    painter = painterResource(R.drawable.ic_search),
+                                    contentDescription = null
+                                )
+    
+                                BasicTextField(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .focusRequester(searchFocusRequester),
                                     
-                                    if(searchQuery.isNotEmpty()) {
-                                        return@BasicTextField
+                                    interactionSource = searchInteractionSource,
+                                    value = searchQuery,
+                                    onValueChange = { text -> searchQuery = text },
+                                    
+                                    textStyle = LocalTextStyle.current.copy(
+                                        fontFamily = GoogleSansFlex.regular,
+                                        color = LocalContentColor.current
+                                    ),
+                                    
+                                    keyboardOptions = KeyboardOptions(
+                                        imeAction = ImeAction.Search
+                                    ),
+                                    
+                                    keyboardActions = KeyboardActions { 
+                                        val firstApp = filteredCats.firstOrNull()?.second?.firstOrNull()
+    
+                                        if(firstApp != null) {
+                                            firstApp.start(context)
+                                        } else if(trimmedQuery.isNotEmpty()) {
+                                            keyboardController?.hide()
+                                            openGoogleSearch(context, trimmedQuery)
+                                        }
+                                    },
+                                    
+                                    decorationBox = {
+                                        it()
+                                        
+                                        if(searchQuery.isNotEmpty()) {
+                                            return@BasicTextField
+                                        }
+                                        
+                                        Text(
+                                            text = "Search",
+                                            fontFamily = GoogleSansFlex.regular
+                                        )
+                                    }
+                                )
+                                
+                                Box {
+                                    var showOptions by remember { mutableStateOf(false) }
+                                    
+                                    IconButton({ showOptions = true }) {
+                                        Icon(
+                                            modifier = Modifier.size(24.dp),
+                                            painter = painterResource(R.drawable.ic_more_vert),
+                                            contentDescription = null
+                                        )
                                     }
                                     
-                                    Text(
-                                        text = "Search",
-                                        fontFamily = GoogleSansFlex.regular
-                                    )
-                                }
-                            )
-                            
-                            Box {
-                                var showOptions by remember { mutableStateOf(false) }
-                                
-                                IconButton({ showOptions = true }) {
-                                    Icon(
-                                        modifier = Modifier.size(24.dp),
-                                        painter = painterResource(R.drawable.ic_more_vert),
-                                        contentDescription = null
-                                    )
-                                }
-                                
-                                DropdownMenu(
-                                    expanded = showOptions,
-                                    onDismissRequest = { showOptions = false },
-                                    shape = RoundedCornerShape(32.dp)
-                                ) {
-                                    DropdownMenuItem(
-                                        contentPadding = PaddingValues(
-                                            start = 16.dp,
-                                            end = 32.dp
-                                        ),
-
-                                        leadingIcon = {
-                                            Icon(
-                                                modifier = Modifier.size(24.dp),
-                                                painter = painterResource(R.drawable.ic_image_outlined),
-                                                contentDescription = null
-                                            )
-                                        },
+                                    DropdownMenu(
+                                        expanded = showOptions,
+                                        onDismissRequest = { showOptions = false },
+                                        shape = RoundedCornerShape(32.dp)
+                                    ) {
+                                        DropdownMenuItem(
+                                            contentPadding = PaddingValues(
+                                                start = 16.dp,
+                                                end = 32.dp
+                                            ),
+    
+                                            leadingIcon = {
+                                                Icon(
+                                                    modifier = Modifier.size(24.dp),
+                                                    painter = painterResource(R.drawable.ic_image_outlined),
+                                                    contentDescription = null
+                                                )
+                                            },
+                                            
+                                            text = {
+                                                Text(
+                                                    fontFamily = GoogleSansFlex.regular,
+                                                    text = "Wallpaper"
+                                                )
+                                            },
+    
+                                            onClick = {
+                                                context.startActivity(Intent(Intent.ACTION_SET_WALLPAPER))
+                                                showOptions = false
+                                            }
+                                        )
                                         
-                                        text = {
-                                            Text(
-                                                fontFamily = GoogleSansFlex.regular,
-                                                text = "Wallpaper"
-                                            )
-                                        },
-
-                                        onClick = {
-                                            context.startActivity(Intent(Intent.ACTION_SET_WALLPAPER))
-                                            showOptions = false
-                                        }
-                                    )
-                                    
-                                    DropdownMenuItem(
-                                        contentPadding = PaddingValues(
-                                            start = 16.dp,
-                                            end = 32.dp
-                                        ),
-
-                                        leadingIcon = {
-                                            Icon(
-                                                modifier = Modifier.size(24.dp),
-                                                painter = painterResource(R.drawable.ic_settings_outlined),
-                                                contentDescription = null
-                                            )
-                                        },
-
-                                        text = {
-                                            Text(
-                                                fontFamily = GoogleSansFlex.regular,
-                                                text = "Settings"
-                                            )
-                                        },
-
-                                        onClick = {
-                                            showOptions = false
-                                            keyboardController?.hide()
-                                            screen = 1
-                                        }
-                                    )
+                                        DropdownMenuItem(
+                                            contentPadding = PaddingValues(
+                                                start = 16.dp,
+                                                end = 32.dp
+                                            ),
+    
+                                            leadingIcon = {
+                                                Icon(
+                                                    modifier = Modifier.size(24.dp),
+                                                    painter = painterResource(R.drawable.ic_settings_outlined),
+                                                    contentDescription = null
+                                                )
+                                            },
+    
+                                            text = {
+                                                Text(
+                                                    fontFamily = GoogleSansFlex.regular,
+                                                    text = "Settings"
+                                                )
+                                            },
+    
+                                            onClick = {
+                                                showOptions = false
+                                                keyboardController?.hide()
+                                                screen = 1
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -362,6 +478,10 @@ private fun App() {
                 VerticalPager(
                     modifier = Modifier.fillMaxSize(),
                     state = pagerState,
+
+                    // Both pages stay composed, so returning to the clock
+                    // screen from the drawer does not rebuild it from scratch
+                    beyondViewportPageCount = 1,
 
                     // Even a 1% drag flips the drawer open/closed. The
                     // threshold is a fraction of the page size.
@@ -373,12 +493,11 @@ private fun App() {
                     when(index) {
                         0 -> {
                             Box(modifier = Modifier.fillMaxSize()) {
-                                // Snow is expensive to animate, so only the home screen gets it
-                                Spacer(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .snowfall()
-                                )
+                                // Only the home screen gets snow, and only while it
+                                // is the visible page
+                                if(appearance.snowEnabled && pagerState.currentPage == 0) {
+                                    Snowfall(modifier = Modifier.fillMaxSize())
+                                }
 
                                 HomeScreen(contentPadding)
                             }
@@ -428,7 +547,7 @@ private fun App() {
                                 LocalOverscrollFactory provides null
                             ) {
                                 CatsScreen(
-                                    gridState = catsListState,
+                                    listState = catsListState,
                                     catsWithApps = filteredCats,
                                     contentPadding = WindowInsets(
                                         left = contentPadding.calculateLeftPadding(LocalLayoutDirection.current),
@@ -459,6 +578,6 @@ private fun AppPreview() {
             contentDescription = null
         )
         
-        App()
+        App(homeRequests = remember { MutableSharedFlow() })
     }
 }
