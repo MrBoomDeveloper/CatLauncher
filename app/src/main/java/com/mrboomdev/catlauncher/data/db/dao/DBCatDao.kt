@@ -15,6 +15,9 @@ interface DBCatDao {
     @Query("SELECT * FROM cat")
     suspend fun getAll(): List<DBCat>
 
+    @Query("DELETE FROM cat")
+    suspend fun deleteAll()
+
     @Query("SELECT * FROM cat")
     fun observeAll(): Flow<List<DBCat>>
 }

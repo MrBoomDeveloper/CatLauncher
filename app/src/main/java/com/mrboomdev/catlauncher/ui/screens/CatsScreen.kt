@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,7 @@ import com.mrboomdev.catlauncher.ui.dialogs.CategoryNameDialog
 import com.mrboomdev.catlauncher.ui.dialogs.CustomizeAppDialog
 import com.mrboomdev.catlauncher.ui.dialogs.DeleteCategoryDialog
 import com.mrboomdev.catlauncher.ui.dialogs.IconPickerDialog
+import com.mrboomdev.catlauncher.ui.dialogs.UngroupCategoryDialog
 import com.mrboomdev.catlauncher.ui.theme.LocalLauncherAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -55,6 +57,7 @@ fun CatsScreen(
     var catToRename by remember { mutableStateOf<DBCat?>(null) }
     var catToDelete by remember { mutableStateOf<DBCat?>(null) }
     var catToSetIcon by remember { mutableStateOf<DBCat?>(null) }
+    var catToUngroup by remember { mutableStateOf<DBCat?>(null) }
 
     selectedApp?.let { app ->
         CustomizeAppDialog(
@@ -65,7 +68,7 @@ fun CatsScreen(
 
     catToRename?.let { cat ->
         CategoryNameDialog(
-            title = "Rename category",
+            title = stringResource(R.string.rename_category),
             initialName = cat.name,
             existingNames = allCats.mapTo(HashSet()) { it.name },
             onDismissRequest = { catToRename = null },
@@ -110,6 +113,21 @@ fun CatsScreen(
         )
     }
 
+    catToUngroup?.let { cat ->
+        UngroupCategoryDialog(
+            cat = cat,
+            onDismissRequest = { catToUngroup = null },
+
+            onConfirm = {
+                catToUngroup = null
+
+                coroutineScope.launch(Dispatchers.IO) {
+                    catLauncher.ungroupCat(cat)
+                }
+            }
+        )
+    }
+
     val appearance = LocalLauncherAppearance.current
     val cellWidth = (appearance.iconSizeDp + 16f).dp
 
@@ -118,9 +136,7 @@ fun CatsScreen(
             .background(Color(0x99000000))
             .fillMaxSize()
     ) {
-        // Card paddings and inter-cell spacing are subtracted so a row of
-        // full-width cells never overflows its card.
-        val columns = ((maxWidth - 20.dp) / (cellWidth + 4.dp)).toInt().coerceAtLeast(1)
+        val columns = drawerColumns(maxWidth, appearance.iconSizeDp)
         val rows = remember(catsWithApps, columns) { buildDrawerRows(catsWithApps, columns) }
 
         LazyColumn(
@@ -161,6 +177,12 @@ fun CatsScreen(
 
                             onDelete = if(row.cat.id > 0) {
                                 { catToDelete = row.cat }
+                            } else null,
+
+                            // System categories cannot be renamed or removed, but
+                            // their apps can be released into Uncategorized
+                            onUngroup = if(row.cat.id < 0) {
+                                { catToUngroup = row.cat }
                             } else null
                         )
                     }
@@ -200,6 +222,16 @@ fun CatsScreen(
             }
         }
     }
+}
+
+/**
+ * Number of app icons one drawer row fits at [width]. Card paddings and
+ * inter-cell spacing are subtracted so a row of full-width cells never
+ * overflows its card.
+ */
+internal fun drawerColumns(width: Dp, iconSizeDp: Float): Int {
+    val cellWidth = (iconSizeDp + 16f).dp
+    return ((width - 20.dp) / (cellWidth + 4.dp)).toInt().coerceAtLeast(1)
 }
 
 /**

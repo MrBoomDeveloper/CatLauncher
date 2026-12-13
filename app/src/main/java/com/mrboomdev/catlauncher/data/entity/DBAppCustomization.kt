@@ -16,5 +16,7 @@ data class DBAppCustomization(
     @ColumnInfo(name = "is_hidden") val isHidden: Boolean,
     @ColumnInfo(name = "custom_title") val customTitle: String?,
     /** Per-app opt-in for themed icons, null means "decide automatically". */
-    @ColumnInfo(name = "themed_icon") val themedIcon: Boolean? = null
+    @ColumnInfo(name = "themed_icon") val themedIcon: Boolean? = null,
+    /** Icon picked from an icon pack, stored as `packPackage/drawable`. */
+    @ColumnInfo(name = "custom_icon") val customIcon: String? = null
 )

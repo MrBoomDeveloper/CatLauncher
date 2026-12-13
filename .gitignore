@@ -17,6 +17,8 @@ keystore.properties
 /.idea/assetWizardSettings.xml
 
 *.iml
+*.apk
+/app/release
 /local.properties
 .DS_Store
 /captures

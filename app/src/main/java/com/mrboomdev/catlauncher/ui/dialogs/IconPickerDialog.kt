@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mrboomdev.catlauncher.R
@@ -64,7 +65,7 @@ fun IconPickerDialog(
 
         title = {
             Text(
-                text = "Category icon",
+                text = stringResource(R.string.category_icon),
                 fontFamily = GoogleSansFlex.regular
             )
         },
@@ -78,7 +79,7 @@ fun IconPickerDialog(
                     singleLine = true,
                     label = {
                         Text(
-                            text = "Search icons",
+                            text = stringResource(R.string.search_icons),
                             fontFamily = GoogleSansFlex.regular
                         )
                     },
@@ -97,7 +98,11 @@ fun IconPickerDialog(
                             .fillMaxWidth()
                             .padding(vertical = 24.dp),
 
-                        text = if(catalog.isEmpty()) "Loading icons…" else "No icons found",
+                        text = stringResource(if(catalog.isEmpty()) {
+                            R.string.loading_icons
+                        } else {
+                            R.string.no_icons_found
+                        }),
                         textAlign = TextAlign.Center,
                         fontFamily = GoogleSansFlex.regular
                     )
@@ -139,7 +144,7 @@ fun IconPickerDialog(
         confirmButton = {
             TextButton(onClick = onDismissRequest) {
                 Text(
-                    text = "Close",
+                    text = stringResource(R.string.close),
                     fontFamily = GoogleSansFlex.regular
                 )
             }
@@ -148,7 +153,7 @@ fun IconPickerDialog(
         dismissButton = {
             TextButton(onClick = { onPick(null) }) {
                 Text(
-                    text = "Default icon",
+                    text = stringResource(R.string.default_icon),
                     fontFamily = GoogleSansFlex.regular
                 )
             }

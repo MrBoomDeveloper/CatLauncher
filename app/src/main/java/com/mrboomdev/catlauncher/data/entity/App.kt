@@ -8,6 +8,7 @@ import android.content.pm.ResolveInfo
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.ui.graphics.painter.Painter
+import com.mrboomdev.catlauncher.R
 import com.mrboomdev.catlauncher.ui.components.AppIconPainter
 
 data class App(
@@ -105,7 +106,7 @@ fun App.start(context: Context) {
     } catch(e: Exception) {
         Toast.makeText(
             context,
-            "Couldn't open $title",
+            context.getString(R.string.couldnt_open, title),
             Toast.LENGTH_SHORT
         ).show()
     }

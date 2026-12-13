@@ -26,4 +26,7 @@ interface DBAppCatDao {
 
     @Query("DELETE FROM app_cat WHERE package_name = :packageName")
     suspend fun deleteForPackage(packageName: String)
+
+    @Query("DELETE FROM app_cat")
+    suspend fun deleteAll()
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -32,7 +33,9 @@ fun CatHeader(
     backgroundColor: Color = Color(0x99000000),
     onSetIcon: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    /** Moves every app of a system category to Uncategorized. */
+    onUngroup: (() -> Unit)? = null
 ) {
     Row(
         modifier = modifier
@@ -81,13 +84,13 @@ fun CatHeader(
 
         if(appCount == 0) {
             Text(
-                text = "No apps",
+                text = stringResource(R.string.no_apps),
                 color = Color.White.copy(alpha = .6f),
                 fontFamily = GoogleSansFlex.regular
             )
         }
 
-        if(onSetIcon != null || onRename != null || onDelete != null) {
+        if(onSetIcon != null || onRename != null || onDelete != null || onUngroup != null) {
             Box {
                 var showOptions by remember { mutableStateOf(false) }
 
@@ -98,7 +101,7 @@ fun CatHeader(
                         Icon(
                             modifier = Modifier.size(24.dp),
                             painter = painterResource(R.drawable.ic_more_vert),
-                            contentDescription = "Category options"
+                            contentDescription = stringResource(R.string.category_options)
                         )
                     }
                 }
@@ -109,90 +112,43 @@ fun CatHeader(
                     shape = RoundedCornerShape(32.dp)
                 ) {
                     if(onSetIcon != null) {
-                        DropdownMenuItem(
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 32.dp
-                            ),
-
-                            leadingIcon = {
-                                Icon(
-                                    modifier = Modifier.size(24.dp),
-                                    painter = painterResource(R.drawable.ic_image_outlined),
-                                    contentDescription = null
-                                )
-                            },
-
-                            text = {
-                                Text(
-                                    fontFamily = GoogleSansFlex.regular,
-                                    text = "Icon"
-                                )
-                            },
-
-                            onClick = {
-                                showOptions = false
-                                onSetIcon()
-                            }
-                        )
+                        CategoryMenuItem(
+                            icon = R.drawable.ic_image_outlined,
+                            text = stringResource(R.string.icon)
+                        ) {
+                            showOptions = false
+                            onSetIcon()
+                        }
                     }
 
                     if(onRename != null) {
-                        DropdownMenuItem(
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 32.dp
-                            ),
-
-                            leadingIcon = {
-                                Icon(
-                                    modifier = Modifier.size(24.dp),
-                                    painter = painterResource(R.drawable.ic_label_outlined),
-                                    contentDescription = null
-                                )
-                            },
-
-                            text = {
-                                Text(
-                                    fontFamily = GoogleSansFlex.regular,
-                                    text = "Rename"
-                                )
-                            },
-
-                            onClick = {
-                                showOptions = false
-                                onRename()
-                            }
-                        )
+                        CategoryMenuItem(
+                            icon = R.drawable.ic_label_outlined,
+                            text = stringResource(R.string.rename)
+                        ) {
+                            showOptions = false
+                            onRename()
+                        }
                     }
 
                     if(onDelete != null) {
-                        DropdownMenuItem(
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 32.dp
-                            ),
+                        CategoryMenuItem(
+                            icon = R.drawable.ic_delete_outlined,
+                            text = stringResource(R.string.delete)
+                        ) {
+                            showOptions = false
+                            onDelete()
+                        }
+                    }
 
-                            leadingIcon = {
-                                Icon(
-                                    modifier = Modifier.size(24.dp),
-                                    painter = painterResource(R.drawable.ic_delete_outlined),
-                                    contentDescription = null
-                                )
-                            },
-
-                            text = {
-                                Text(
-                                    fontFamily = GoogleSansFlex.regular,
-                                    text = "Delete"
-                                )
-                            },
-
-                            onClick = {
-                                showOptions = false
-                                onDelete()
-                            }
-                        )
+                    if(onUngroup != null) {
+                        CategoryMenuItem(
+                            icon = R.drawable.ic_reorder,
+                            text = stringResource(R.string.ungroup)
+                        ) {
+                            showOptions = false
+                            onUngroup()
+                        }
                     }
                 }
             }
@@ -201,6 +157,37 @@ fun CatHeader(
             Spacer(modifier = Modifier.size(48.dp))
         }
     }
+}
+
+@Composable
+private fun CategoryMenuItem(
+    icon: Int,
+    text: String,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 32.dp
+        ),
+
+        leadingIcon = {
+            Icon(
+                modifier = Modifier.size(24.dp),
+                painter = painterResource(icon),
+                contentDescription = null
+            )
+        },
+
+        text = {
+            Text(
+                fontFamily = GoogleSansFlex.regular,
+                text = text
+            )
+        },
+
+        onClick = onClick
+    )
 }
 
 /**
@@ -232,6 +219,7 @@ private fun CatHeaderPreview() {
         appCount = 15,
         onSetIcon = {},
         onRename = {},
-        onDelete = {}
+        onDelete = {},
+        onUngroup = {}
     )
 }

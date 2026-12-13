@@ -10,7 +10,7 @@ import com.mrboomdev.catlauncher.data.entity.DBAppCustomization
 import com.mrboomdev.catlauncher.data.entity.DBCat
 
 @Database(
-    version = 4,
+    version = 5,
     entities = [
         DBAppCat::class,
         DBAppCustomization::class,

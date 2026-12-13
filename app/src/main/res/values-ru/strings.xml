@@ -1,0 +1,187 @@
+<resources>
+    <!-- Common -->
+    <string name="back">Назад</string>
+    <string name="cancel">Отмена</string>
+    <string name="save">Сохранить</string>
+    <string name="close">Закрыть</string>
+    <string name="delete">Удалить</string>
+    <string name="rename">Переименовать</string>
+    <string name="search">Поиск</string>
+    <string name="search_google">Искать «%1$s» в Google</string>
+    <string name="wallpaper">Обои</string>
+    <string name="freeze_apps">Заморозка приложений</string>
+    <string name="settings">Настройки</string>
+    <string name="nothing_found">Ничего не найдено</string>
+    <string name="no_apps">Нет приложений</string>
+    <string name="ungroup">Разгруппировать</string>
+    <string name="uncategorized">Без категории</string>
+    <string name="category_accessibility">Доступность</string>
+    <string name="category_audio">Аудио</string>
+    <string name="category_games">Игры</string>
+    <string name="category_images">Изображения</string>
+    <string name="category_maps">Карты</string>
+    <string name="category_news">Новости</string>
+    <string name="category_productivity">Продуктивность</string>
+    <string name="category_social">Соцсети</string>
+    <string name="category_videos">Видео</string>
+    <string name="category_dock">Док</string>
+    <string name="couldnt_open">Не удалось открыть %1$s</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Внешний вид</string>
+    <string name="settings_apps">Приложения</string>
+    <string name="settings_categories">Категории</string>
+    <string name="settings_developer">Для разработчиков</string>
+    <string name="font_size">Размер шрифта</string>
+    <string name="icon_size">Размер иконок</string>
+    <string name="icon_shape">Форма иконок</string>
+    <string name="circle">Круг</string>
+    <string name="square">Квадрат</string>
+    <string name="dock_labels">Подписи в доке</string>
+    <string name="full_date">Полная дата</string>
+    <string name="snow">Снег</string>
+    <string name="themed_icons">Тематические иконки</string>
+    <string name="live_preview">Предпросмотр</string>
+    <string name="hidden_apps">Скрытые приложения</string>
+    <string name="hidden_apps_none">Нет скрытых приложений</string>
+    <string name="hidden_apps_one">Скрыто 1 приложение</string>
+    <string name="hidden_apps_many">Скрыто приложений: %1$d</string>
+    <string name="hidden_apps_empty_hint">Скройте приложение через меню долгого нажатия, чтобы оно появилось здесь.</string>
+    <string name="unhide">Показать</string>
+    <string name="default_launcher">Лаунчер по умолчанию</string>
+    <string name="default_launcher_summary">Откройте системный экран выбора домашнего приложения</string>
+    <string name="developer_mode">Режим разработчика</string>
+    <string name="categories_order">Порядок категорий</string>
+    <string name="categories_order_summary">Перетаскивайте категории, чтобы изменить их порядок</string>
+    <string name="custom_category">Своя категория</string>
+    <string name="no_custom_categories">Своих категорий пока нет. Создайте категорию, чтобы сгруппировать приложения.</string>
+    <string name="new_category">Новая категория</string>
+    <string name="language">Язык</string>
+    <string name="language_system">Системный язык</string>
+    <string name="icon_pack">Пак иконок</string>
+    <string name="icon_pack_none">Встроенные иконки</string>
+    <string name="weather">Погода</string>
+    <string name="weather_summary">Источник и местоположение</string>
+
+    <!-- Categories -->
+    <string name="rename_category">Переименовать категорию</string>
+    <string name="category_name">Название</string>
+    <string name="category_exists">Категория с таким названием уже существует</string>
+    <string name="delete_category_title">Удалить «%1$s»?</string>
+    <string name="delete_category_text">Приложения, которые есть только в этой категории, станут «Без категории».</string>
+    <string name="ungroup_category_title">Разгруппировать «%1$s»?</string>
+    <string name="ungroup_category_text">Все приложения этой категории перейдут в «Без категории».</string>
+    <string name="category_options">Параметры категории</string>
+    <string name="no_categories_yet">Категорий пока нет</string>
+    <string name="drag_to_reorder">Перетащите, чтобы изменить порядок</string>
+    <string name="rename_category_action">Переименовать %1$s</string>
+    <string name="delete_category_action">Удалить %1$s</string>
+
+    <!-- App menu -->
+    <string name="categories">Категории</string>
+    <string name="add_to_category">Добавить в категорию</string>
+    <string name="move_to_dock">Переместить в док</string>
+    <string name="move_to_unorganized">Переместить в «Без категории»</string>
+    <string name="themed_icon">Тематическая иконка</string>
+    <string name="themed_icon_app">Приложение предоставляет монохромную иконку</string>
+    <string name="themed_icon_system">Использовать иконку в цвете системы</string>
+    <string name="action_settings">Настройки</string>
+    <string name="action_share">Поделиться</string>
+    <string name="action_uninstall">Удалить</string>
+    <string name="action_hide">Скрыть</string>
+    <string name="share_app">Поделиться приложением</string>
+
+    <!-- Icons -->
+    <string name="icon">Иконка</string>
+    <string name="icon_count">Иконок: %1$d</string>
+    <string name="icon_catalog">Иконки</string>
+    <string name="category_icon">Иконка категории</string>
+    <string name="search_icons">Поиск иконок</string>
+    <string name="loading_icons">Загрузка иконок…</string>
+    <string name="no_icons_found">Иконки не найдены</string>
+    <string name="no_icon_packs">Паки иконок не установлены</string>
+    <string name="default_icon">Иконка по умолчанию</string>
+    <string name="choose_icon">Выбрать иконку</string>
+    <string name="icon_packs">Паки иконок</string>
+    <string name="icon_packs_none_found">На устройстве не установлено ни одного пака иконок.</string>
+    <string name="app_icons_loading">Загрузка паков иконок…</string>
+    <string name="icon_pack_none_summary">Использовать иконки самих приложений</string>
+
+    <!-- Weather -->
+    <string name="weather_title">Погода</string>
+    <string name="weather_provider">Источник</string>
+    <string name="weather_location">Местоположение</string>
+    <string name="weather_location_automatic">Автоматически (по сети)</string>
+    <string name="weather_location_automatic_summary">Определяется по геолокации устройства</string>
+    <string name="weather_permission_needed">Разрешите доступ к геопозиции для автоматического определения</string>
+    <string name="weather_location_unavailable">Не удалось определить город. Разрешите доступ к геопозиции или выберите город ниже.</string>
+    <string name="weather_change_location">Изменить местоположение</string>
+    <string name="weather_search_city">Найти город</string>
+    <string name="weather_use_my_location">Определить моё местоположение</string>
+    <string name="weather_current_location">Текущее местоположение</string>
+    <string name="weather_location_failed">Не удалось определить местоположение</string>
+    <string name="weather_refresh">Обновить</string>
+    <string name="weather_updated_at">Обновлено в %1$s</string>
+    <string name="weather_update_interval">обновление каждые %1$d мин</string>
+    <string name="weather_allow_location">Разрешить геолокацию</string>
+    <string name="weather_enable_location">Включить геолокацию</string>
+    <string name="weather_retry">Повторить</string>
+    <string name="weather_api_key_for">API-ключ для %1$s</string>
+    <string name="weather_key_missing">Введите API-ключ</string>
+    <string name="weather_key_invalid">Провайдер не принял этот ключ</string>
+    <string name="weather_hourly">По часам</string>
+    <string name="weather_daily">По дням</string>
+    <string name="weather_hourly_forecast">Почасовой прогноз</string>
+    <string name="weather_daily_forecast">Прогноз на %1$d дней</string>
+    <string name="weather_now">Сейчас</string>
+    <string name="weather_high_low">В %1$s · Н %2$s</string>
+    <string name="weather_feels_like">Ощущается как %1$s</string>
+    <string name="weather_humidity">Влажность %1$d%%</string>
+    <string name="weather_wind">Ветер %1$s</string>
+    <string name="weather_error">Не удалось загрузить погоду</string>
+    <string name="weather_loading">Загрузка погоды…</string>
+    <string name="weather_no_location">Выберите местоположение, чтобы увидеть погоду</string>
+    <string name="weather_api_key">API-ключ</string>
+    <string name="weather_api_key_hint">%1$s не требует ключа</string>
+    <string name="weather_get_key">Получить ключ</string>
+    <string name="weather_requires_key">Требуется API-ключ</string>
+    <string name="weather_city_not_found">Города не найдены</string>
+    <string name="weather_today">Сегодня</string>
+
+    <!-- Backup -->
+    <string name="settings_backup">Резервная копия</string>
+    <string name="create_backup">Создать копию</string>
+    <string name="create_backup_summary">Сохранить категории, иконки и настройки в файл</string>
+    <string name="restore_backup">Восстановить из копии</string>
+    <string name="restore_backup_summary">Заменить всё содержимым файла резервной копии</string>
+    <string name="backup_created">Копия создана</string>
+    <string name="backup_restored">Копия восстановлена</string>
+    <string name="backup_failed">Не удалось выполнить операцию</string>
+
+    <!-- Widgets -->
+    <string name="widgets">Виджеты</string>
+    <string name="add_widget">Добавить виджет</string>
+    <string name="no_widgets">Виджетов пока нет</string>
+    <string name="no_widgets_hint">Добавьте виджет установленного приложения, чтобы держать его рядом с часами.</string>
+    <string name="no_widget_providers">Нет доступных виджетов</string>
+    <string name="remove_widget">Убрать виджет</string>
+    <string name="widget_options">Действия с виджетом</string>
+    <string name="widget_added">Виджет добавлен</string>
+    <string name="widget_add_failed">Не удалось добавить виджет</string>
+    <string name="widget_pin_requested">Подтвердите добавление виджета в системном окне</string>
+
+    <!-- Weather conditions (WMO codes) -->
+    <string name="weather_clear">Ясно</string>
+    <string name="weather_mainly_clear">Преимущественно ясно</string>
+    <string name="weather_partly_cloudy">Переменная облачность</string>
+    <string name="weather_overcast">Пасмурно</string>
+    <string name="weather_fog">Туман</string>
+    <string name="weather_drizzle">Морось</string>
+    <string name="weather_rain">Дождь</string>
+    <string name="weather_freezing_rain">Ледяной дождь</string>
+    <string name="weather_snow">Снег</string>
+    <string name="weather_showers">Ливень</string>
+    <string name="weather_snow_showers">Снегопад</string>
+    <string name="weather_thunderstorm">Гроза</string>
+    <string name="weather_unknown">Неизвестно</string>
+</resources>

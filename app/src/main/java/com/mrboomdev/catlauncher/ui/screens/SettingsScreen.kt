@@ -1,15 +1,19 @@
 package com.mrboomdev.catlauncher.ui.screens
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrboomdev.catlauncher.R
@@ -28,29 +33,82 @@ import com.mrboomdev.catlauncher.data.LauncherPreferences
 import com.mrboomdev.catlauncher.data.currentLauncherPreferences
 import com.mrboomdev.catlauncher.data.entity.App
 import com.mrboomdev.catlauncher.data.entity.DBCat
+import com.mrboomdev.catlauncher.data.AppLocale
+import com.mrboomdev.catlauncher.data.Backup
+import com.mrboomdev.catlauncher.data.IconPack
 import com.mrboomdev.catlauncher.ui.components.AppIcon
+import com.mrboomdev.catlauncher.ui.components.SymbolIcon
+import com.mrboomdev.catlauncher.ui.components.defaultIcon
 import com.mrboomdev.catlauncher.ui.dialogs.CategoryNameDialog
 import com.mrboomdev.catlauncher.ui.dialogs.DeleteCategoryDialog
+import com.mrboomdev.catlauncher.ui.dialogs.IconPickerDialog
 import com.mrboomdev.catlauncher.ui.theme.GoogleSansFlex
 import com.mrboomdev.catlauncher.ui.theme.LocalLauncherAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    listState: LazyListState = rememberLazyListState(),
     onBack: () -> Unit,
     onOpenHiddenApps: () -> Unit,
-    onOpenCategoriesOrder: () -> Unit
+    onOpenCategoriesOrder: () -> Unit,
+    onOpenWeather: () -> Unit
 ) {
     val context = LocalContext.current
     val catLauncher = currentCatLauncher()
     val preferences = currentLauncherPreferences()
     val cats by catLauncher.orderedCats.collectAsState()
     val hiddenApps by catLauncher.hiddenApps.collectAsState()
+    val apps by catLauncher.customApps.collectAsState()
     val appearance by preferences.appearance.collectAsState()
     val coroutineScope = rememberCoroutineScope()
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if(uri == null) {
+            return@rememberLauncherForActivityResult
+        }
+
+        coroutineScope.launch {
+            val created = runCatching {
+                withContext(Dispatchers.IO) {
+                    Backup.write(context, preferences, catLauncher, uri)
+                }
+            }.isSuccess
+
+            Toast.makeText(
+                context,
+                if(created) R.string.backup_created else R.string.backup_failed,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if(uri == null) {
+            return@rememberLauncherForActivityResult
+        }
+
+        coroutineScope.launch {
+            val restored = runCatching {
+                withContext(Dispatchers.IO) {
+                    Backup.restore(context, preferences, catLauncher, uri)
+                }
+            }.isSuccess
+
+            Toast.makeText(
+                context,
+                if(restored) R.string.backup_restored else R.string.backup_failed,
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     val customCats = remember(cats) {
         cats.filter { it.id > 0 }
@@ -63,10 +121,25 @@ fun SettingsScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var catToRename by remember { mutableStateOf<DBCat?>(null) }
     var catToDelete by remember { mutableStateOf<DBCat?>(null) }
+    var catToSetIcon by remember { mutableStateOf<DBCat?>(null) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showIconPackDialog by remember { mutableStateOf(false) }
+
+    val iconPack by preferences.iconPack.collectAsState()
+    val languageTag = remember(context) { AppLocale.readTag(context) }
+    var iconPackLabel by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(iconPack) {
+        iconPackLabel = withContext(Dispatchers.IO) {
+            iconPack?.let { packageName ->
+                catLauncher.iconPacks.getPack(packageName)?.label
+            }
+        }
+    }
 
     if(showAddDialog) {
         CategoryNameDialog(
-            title = "New category",
+            title = stringResource(R.string.new_category),
             existingNames = usedNames,
             onDismissRequest = { showAddDialog = false },
 
@@ -80,9 +153,52 @@ fun SettingsScreen(
         )
     }
 
+    if(showLanguageDialog) {
+        LanguageDialog(
+            current = languageTag,
+            onDismissRequest = { showLanguageDialog = false },
+
+            onPick = { tag ->
+                showLanguageDialog = false
+                AppLocale.apply(context, tag)
+
+                // Android 13+ recreates the activity on its own, older versions
+                // need a nudge to pick the wrapped context up again.
+                (context as? Activity)?.recreate()
+            }
+        )
+    }
+
+    if(showIconPackDialog) {
+        IconPackDialog(
+            current = iconPack,
+            onDismissRequest = { showIconPackDialog = false },
+
+            onPick = { packageName ->
+                showIconPackDialog = false
+                preferences.setIconPack(packageName)
+            }
+        )
+    }
+
+    catToSetIcon?.let { cat ->
+        IconPickerDialog(
+            initialSymbol = cat.symbol,
+            onDismissRequest = { catToSetIcon = null },
+
+            onPick = { symbol ->
+                catToSetIcon = null
+
+                coroutineScope.launch(Dispatchers.IO) {
+                    catLauncher.setCatIcon(cat, symbol)
+                }
+            }
+        )
+    }
+
     catToRename?.let { cat ->
         CategoryNameDialog(
-            title = "Rename category",
+            title = stringResource(R.string.rename_category),
             initialName = cat.name,
             existingNames = usedNames,
             onDismissRequest = { catToRename = null },
@@ -122,13 +238,14 @@ fun SettingsScreen(
 
             topBar = {
                 SettingsTopBar(
-                    title = "Settings",
+                    title = stringResource(R.string.settings),
                     onBack = onBack
                 )
             }
         ) { contentPadding ->
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                state = listState,
 
                 contentPadding = PaddingValues(
                     start = 16.dp,
@@ -140,7 +257,7 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item(key = "appearance_section") {
-                    SectionLabel("Appearance")
+                    SectionLabel(stringResource(R.string.settings_appearance))
                 }
 
                 item(key = "appearance_controls") {
@@ -151,21 +268,24 @@ fun SettingsScreen(
                 }
 
                 item(key = "appearance_preview") {
-                    AppearancePreview(appearance = appearance)
+                    AppearancePreview(
+                        appearance = appearance,
+                        apps = apps
+                    )
                 }
 
                 item(key = "apps_section") {
-                    SectionLabel("Apps")
+                    SectionLabel(stringResource(R.string.settings_apps))
                 }
 
                 item(key = "hidden_apps") {
                     SettingsRow(
                         icon = R.drawable.ic_block,
-                        title = "Hidden apps",
+                        title = stringResource(R.string.hidden_apps),
                         subtitle = when(hiddenApps.size) {
-                            0 -> "No hidden apps"
-                            1 -> "1 app is hidden"
-                            else -> "${hiddenApps.size} apps are hidden"
+                            0 -> stringResource(R.string.hidden_apps_none)
+                            1 -> stringResource(R.string.hidden_apps_one)
+                            else -> stringResource(R.string.hidden_apps_many, hiddenApps.size)
                         },
                         onClick = onOpenHiddenApps
                     )
@@ -174,14 +294,41 @@ fun SettingsScreen(
                 item(key = "default_launcher") {
                     SettingsRow(
                         icon = R.drawable.ic_settings_outlined,
-                        title = "Default launcher",
-                        subtitle = "Open the system screen to pick the home app",
+                        title = stringResource(R.string.default_launcher),
+                        subtitle = stringResource(R.string.default_launcher_summary),
                         onClick = { openHomeSettings(context) }
                     )
                 }
 
+                item(key = "weather") {
+                    SettingsRow(
+                        icon = R.drawable.ic_cloud,
+                        title = stringResource(R.string.weather),
+                        subtitle = stringResource(R.string.weather_summary),
+                        onClick = onOpenWeather
+                    )
+                }
+
+                item(key = "icon_pack") {
+                    SettingsRow(
+                        icon = R.drawable.ic_image_outlined,
+                        title = stringResource(R.string.icon_pack),
+                        subtitle = iconPackLabel ?: stringResource(R.string.icon_pack_none),
+                        onClick = { showIconPackDialog = true }
+                    )
+                }
+
+                item(key = "language") {
+                    SettingsRow(
+                        icon = R.drawable.ic_translate,
+                        title = stringResource(R.string.language),
+                        subtitle = languageLabel(languageTag),
+                        onClick = { showLanguageDialog = true }
+                    )
+                }
+
                 item(key = "developer_section") {
-                    SectionLabel("Developer")
+                    SectionLabel(stringResource(R.string.settings_developer))
                 }
 
                 item(key = "developer_mode") {
@@ -195,7 +342,7 @@ fun SettingsScreen(
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             SwitchRow(
-                                title = "Developer mode",
+                                title = stringResource(R.string.developer_mode),
                                 checked = appearance.developerMode,
                                 onCheckedChange = preferences::setDeveloperMode
                             )
@@ -204,14 +351,14 @@ fun SettingsScreen(
                 }
 
                 item(key = "categories_section") {
-                    SectionLabel("Categories")
+                    SectionLabel(stringResource(R.string.settings_categories))
                 }
 
                 item(key = "categories_order") {
                     SettingsRow(
                         icon = R.drawable.ic_reorder,
-                        title = "Categories order",
-                        subtitle = "Drag categories to change how they are listed",
+                        title = stringResource(R.string.categories_order),
+                        subtitle = stringResource(R.string.categories_order_summary),
                         onClick = onOpenCategoriesOrder
                     )
                 }
@@ -220,14 +367,26 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = cat.icon ?: R.drawable.ic_label_outlined,
                         title = cat.name,
-                        subtitle = "Custom category",
+                        subtitle = stringResource(R.string.custom_category),
+
+                        // The icon of the category opens the icon picker, the
+                        // actions stay at the end of the row.
+                        leading = {
+                            CategoryIconButton(
+                                cat = cat,
+                                onClick = { catToSetIcon = cat }
+                            )
+                        },
 
                         actions = {
                             IconButton(onClick = { catToRename = cat }) {
                                 Icon(
                                     modifier = Modifier.size(24.dp),
                                     painter = painterResource(R.drawable.ic_label_outlined),
-                                    contentDescription = "Rename ${cat.name}"
+                                    contentDescription = stringResource(
+                                        R.string.rename_category_action,
+                                        cat.name
+                                    )
                                 )
                             }
 
@@ -235,7 +394,10 @@ fun SettingsScreen(
                                 Icon(
                                     modifier = Modifier.size(24.dp),
                                     painter = painterResource(R.drawable.ic_delete_outlined),
-                                    contentDescription = "Delete ${cat.name}"
+                                    contentDescription = stringResource(
+                                        R.string.delete_category_action,
+                                        cat.name
+                                    )
                                 )
                             }
                         }
@@ -246,7 +408,7 @@ fun SettingsScreen(
                     item(key = "no_categories") {
                         Text(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            text = "No custom categories yet. Create one to group apps however you like.",
+                            text = stringResource(R.string.no_custom_categories),
                             color = Color.White.copy(alpha = .7f),
                             fontFamily = GoogleSansFlex.regular
                         )
@@ -256,8 +418,36 @@ fun SettingsScreen(
                 item(key = "add_category") {
                     SettingsRow(
                         icon = R.drawable.ic_add,
-                        title = "New category",
+                        title = stringResource(R.string.new_category),
                         onClick = { showAddDialog = true }
+                    )
+                }
+
+                item(key = "backup_section") {
+                    SectionLabel(stringResource(R.string.settings_backup))
+                }
+
+                item(key = "create_backup") {
+                    SettingsRow(
+                        icon = R.drawable.ic_backup,
+                        title = stringResource(R.string.create_backup),
+                        subtitle = stringResource(R.string.create_backup_summary),
+                        onClick = { createBackupLauncher.launch("catlauncher-backup.json") }
+                    )
+                }
+
+                item(key = "restore_backup") {
+                    SettingsRow(
+                        icon = R.drawable.ic_restore,
+                        title = stringResource(R.string.restore_backup),
+                        subtitle = stringResource(R.string.restore_backup_summary),
+                        onClick = {
+                            restoreBackupLauncher.launch(arrayOf(
+                                "application/json",
+                                "text/plain",
+                                "application/octet-stream"
+                            ))
+                        }
                     )
                 }
             }
@@ -282,7 +472,7 @@ fun HiddenAppsScreen(onBack: () -> Unit) {
 
             topBar = {
                 SettingsTopBar(
-                    title = "Hidden apps",
+                    title = stringResource(R.string.hidden_apps),
                     onBack = onBack
                 )
             }
@@ -306,7 +496,7 @@ fun HiddenAppsScreen(onBack: () -> Unit) {
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "No hidden apps",
+                        text = stringResource(R.string.hidden_apps_none),
                         color = Color.White,
                         fontFamily = GoogleSansFlex.regular
                     )
@@ -314,7 +504,7 @@ fun HiddenAppsScreen(onBack: () -> Unit) {
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = "Hide an app from its long-press menu to see it here.",
+                        text = stringResource(R.string.hidden_apps_empty_hint),
                         color = Color.White.copy(alpha = .7f),
                         fontFamily = GoogleSansFlex.regular
                     )
@@ -384,7 +574,7 @@ private fun HiddenAppRow(
 
             TextButton(onClick = onUnhide) {
                 Text(
-                    text = "Unhide",
+                    text = stringResource(R.string.unhide),
                     fontFamily = GoogleSansFlex.regular
                 )
             }
@@ -411,7 +601,7 @@ private fun SettingsTopBar(
                 Icon(
                     modifier = Modifier.size(24.dp),
                     painter = painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = "Back"
+                    contentDescription = stringResource(R.string.back)
                 )
             }
         },
@@ -440,6 +630,7 @@ private fun SettingsRow(
     title: String,
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(20.dp)
@@ -452,12 +643,16 @@ private fun SettingsRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Icon(
-                modifier = Modifier.size(24.dp),
-                painter = painterResource(icon),
-                contentDescription = null,
-                tint = Color.White
-            )
+            if(leading != null) {
+                leading()
+            } else {
+                Icon(
+                    modifier = Modifier.size(24.dp),
+                    painter = painterResource(icon),
+                    contentDescription = null,
+                    tint = Color.White
+                )
+            }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -519,7 +714,7 @@ private fun AppearanceControls(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             SliderRow(
-                title = "Font size",
+                title = stringResource(R.string.font_size),
                 valueText = "${(appearance.fontScale * 100).roundToInt()}%",
                 value = appearance.fontScale,
                 valueRange = LauncherPreferences.MIN_FONT_SCALE..LauncherPreferences.MAX_FONT_SCALE,
@@ -528,7 +723,7 @@ private fun AppearanceControls(
             )
 
             SliderRow(
-                title = "Icon size",
+                title = stringResource(R.string.icon_size),
                 valueText = "${appearance.iconSizeDp.roundToInt()} dp",
                 value = appearance.iconSizeDp,
                 valueRange = LauncherPreferences.MIN_ICON_SIZE..LauncherPreferences.MAX_ICON_SIZE,
@@ -537,7 +732,7 @@ private fun AppearanceControls(
             )
 
             SliderRow(
-                title = "Icon shape",
+                title = stringResource(R.string.icon_shape),
                 valueText = "${appearance.iconShapePercent}%",
                 value = appearance.iconShapePercent.toFloat(),
                 valueRange = LauncherPreferences.MIN_SHAPE_PERCENT.toFloat()..LauncherPreferences.MAX_SHAPE_PERCENT.toFloat(),
@@ -554,32 +749,38 @@ private fun AppearanceControls(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Circle",
+                    text = stringResource(R.string.circle),
                     color = Color.White.copy(alpha = .7f),
                     fontFamily = GoogleSansFlex.regular
                 )
 
                 Text(
-                    text = "Square",
+                    text = stringResource(R.string.square),
                     color = Color.White.copy(alpha = .7f),
                     fontFamily = GoogleSansFlex.regular
                 )
             }
 
             SwitchRow(
-                title = "Dock labels",
+                title = stringResource(R.string.dock_labels),
                 checked = appearance.dockLabels,
                 onCheckedChange = preferences::setDockLabels
             )
 
             SwitchRow(
-                title = "Snow",
+                title = stringResource(R.string.full_date),
+                checked = appearance.fullDate,
+                onCheckedChange = preferences::setFullDate
+            )
+
+            SwitchRow(
+                title = stringResource(R.string.snow),
                 checked = appearance.snowEnabled,
                 onCheckedChange = preferences::setSnowEnabled
             )
 
             SwitchRow(
-                title = "Themed icons",
+                title = stringResource(R.string.themed_icons),
                 checked = appearance.themedIcons,
                 onCheckedChange = preferences::setThemedIcons
             )
@@ -667,52 +868,97 @@ private fun SliderRow(
 }
 
 @Composable
-private fun AppearancePreview(appearance: LauncherAppearance) {
-    val icon = painterResource(R.drawable.bocchi)
-    val scrollState = rememberScrollState()
-    val titles = remember { listOf("Music", "Notes", "Camera") }
+private fun AppearancePreview(
+    appearance: LauncherAppearance,
+    apps: List<App>
+) {
+    val context = LocalContext.current
+    val shuffledApps = remember(apps) { apps.shuffled() }
+    val fallbackIcon = painterResource(R.drawable.bocchi)
+    val cellWidth = (appearance.iconSizeDp + 16f).dp
 
     CompositionLocalProvider(LocalLauncherAppearance provides appearance) {
         Surface(
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             color = Color(0x99000000)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                Text(
-                    text = "Live preview",
-                    color = Color.White.copy(alpha = .7f),
-                    fontFamily = GoogleSansFlex.regular
-                )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                // Same row math as the app drawer, but against the width this
+                // card really has. The screen width is wider than the card by
+                // the settings paddings, so it used to fit one icon too many.
+                val columns = drawerColumns(maxWidth, appearance.iconSizeDp)
+                val previewApps = remember(shuffledApps, columns) {
+                    shuffledApps.take(columns)
+                }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        modifier = Modifier.padding(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = 16.dp
+                        ),
+                        text = stringResource(R.string.live_preview),
+                        color = Color.White.copy(alpha = .7f),
+                        fontFamily = GoogleSansFlex.regular
+                    )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(scrollState),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    titles.forEach { title ->
-                        AppIcon(
-                            modifier = Modifier.width((appearance.iconSizeDp + 16f).dp),
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                            app = remember(title) {
-                                App(
-                                    packageName = "",
-                                    activityName = title,
-                                    title = title,
-                                    icon = icon,
-                                    cats = emptyList()
+                    // The drawer row has 4 dp on each side and no extra
+                    // horizontal padding around the icons.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if(previewApps.isEmpty()) {
+                            // Before the app list is loaded there is nothing real
+                            // to show, so the launcher itself stands in.
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                AppIcon(
+                                    modifier = Modifier.width(cellWidth),
+                                    app = remember(fallbackIcon, context) {
+                                        App(
+                                            packageName = context.packageName,
+                                            activityName = "",
+                                            title = "CatLauncher",
+                                            icon = fallbackIcon,
+                                            cats = emptyList()
+                                        )
+                                    },
+                                    onClick = {}
                                 )
-                            },
+                            }
+                        } else {
+                            previewApps.forEach { app ->
+                                // Every cell gets the same share of the row,
+                                // exactly like a line of the app drawer.
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    AppIcon(
+                                        modifier = Modifier.width(cellWidth),
+                                        app = app,
+                                        onClick = {}
+                                    )
+                                }
+                            }
+                        }
 
-                            onClick = {}
-                        )
+                        // Keep the last row aligned exactly like the drawer
+                        repeat((columns - previewApps.size).coerceAtLeast(0)) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
+
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
             }
         }

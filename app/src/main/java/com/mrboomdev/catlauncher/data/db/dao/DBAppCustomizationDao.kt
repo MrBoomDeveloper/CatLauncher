@@ -23,4 +23,7 @@ interface DBAppCustomizationDao {
 
     @Query("DELETE FROM app_customization WHERE package_name = :packageName")
     suspend fun deleteForPackage(packageName: String)
+
+    @Query("DELETE FROM app_customization")
+    suspend fun deleteAll()
 }

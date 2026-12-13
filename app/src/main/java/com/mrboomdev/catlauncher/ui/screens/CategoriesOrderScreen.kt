@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -65,10 +66,20 @@ fun CategoriesOrderScreen(onBack: () -> Unit) {
     val catLauncher = currentCatLauncher()
     val preferences = currentLauncherPreferences()
     val cats by catLauncher.orderedCats.collectAsState()
+    val catsWithApps by catLauncher.catsWithApps.collectAsState()
 
-    // The dock is not a drawer section, so it has no place in this list
-    val visibleCats = remember(cats) {
-        cats.filter { cat -> cat.id != DBCat.DOCK }
+    // Categories without apps are not shown at all, and the dock is not a
+    // drawer section, so it has no place in this list either.
+    val visibleCats = remember(cats, catsWithApps) {
+        val nonEmptyIds = catsWithApps
+            .filter { (_, apps) -> apps.isNotEmpty() }
+            .mapTo(HashSet()) { (cat, _) -> cat.id }
+
+        cats.filter { cat ->
+            cat.id != DBCat.DOCK &&
+                cat.id != DBCat.UNCATEGORIZED &&
+                cat.id in nonEmptyIds
+        }
     }
 
     val items = remember(visibleCats) { visibleCats.toMutableStateList() }
@@ -98,7 +109,7 @@ fun CategoriesOrderScreen(onBack: () -> Unit) {
                 TopAppBar(
                     title = {
                         Text(
-                            text = "Categories order",
+                            text = stringResource(R.string.categories_order),
                             fontFamily = GoogleSansFlex.regular
                         )
                     },
@@ -108,7 +119,7 @@ fun CategoriesOrderScreen(onBack: () -> Unit) {
                             Icon(
                                 modifier = Modifier.size(24.dp),
                                 painter = painterResource(R.drawable.ic_arrow_back),
-                                contentDescription = "Back"
+                                contentDescription = stringResource(R.string.back)
                             )
                         }
                     },
@@ -130,7 +141,7 @@ fun CategoriesOrderScreen(onBack: () -> Unit) {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No categories yet",
+                        text = stringResource(R.string.no_categories_yet),
                         color = Color.White.copy(alpha = .7f),
                         fontFamily = GoogleSansFlex.regular
                     )
@@ -289,7 +300,7 @@ private fun CategoryOrderRow(cat: DBCat) {
             Icon(
                 modifier = Modifier.size(24.dp),
                 painter = painterResource(R.drawable.ic_reorder),
-                contentDescription = "Drag to reorder",
+                contentDescription = stringResource(R.string.drag_to_reorder),
                 tint = Color.White.copy(alpha = .7f)
             )
         }

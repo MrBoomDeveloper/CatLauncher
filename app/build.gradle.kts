@@ -30,8 +30,8 @@ android {
         compileSdkMinor = 1
         minSdk = 24
 
-        versionName = "1.0.0"
-        versionCode = 1
+        versionName = "1.1.0"
+        versionCode = 2
     }
 
     signingConfigs {
@@ -79,6 +79,7 @@ dependencies {
     implementation(libs.room3.runtime)
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
+    implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("io.github.dokar3:chiptextfield-m3:0.7.3")
     implementation("com.cheonjaeung.compose.grid:grid:2.9.0")
     implementation("com.udojava:EvalEx:2.7")

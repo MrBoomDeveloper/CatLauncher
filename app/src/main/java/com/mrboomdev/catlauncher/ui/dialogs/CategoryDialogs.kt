@@ -13,7 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import com.mrboomdev.catlauncher.R
 import com.mrboomdev.catlauncher.data.entity.DBCat
 import com.mrboomdev.catlauncher.ui.theme.GoogleSansFlex
 
@@ -55,14 +57,14 @@ fun CategoryNameDialog(
                     isError = isDuplicate,
                     label = {
                         Text(
-                            text = "Name",
+                            text = stringResource(R.string.category_name),
                             fontFamily = GoogleSansFlex.regular
                         )
                     },
                     supportingText = {
                         if(isDuplicate) {
                             Text(
-                                text = "A category with this name already exists",
+                                text = stringResource(R.string.category_exists),
                                 fontFamily = GoogleSansFlex.regular
                             )
                         }
@@ -80,7 +82,7 @@ fun CategoryNameDialog(
                 onClick = { onConfirm(trimmed) }
             ) {
                 Text(
-                    text = "Save",
+                    text = stringResource(R.string.save),
                     fontFamily = GoogleSansFlex.regular
                 )
             }
@@ -89,7 +91,7 @@ fun CategoryNameDialog(
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(R.string.cancel),
                     fontFamily = GoogleSansFlex.regular
                 )
             }
@@ -108,14 +110,14 @@ fun DeleteCategoryDialog(
 
         title = {
             Text(
-                text = "Delete \"${cat.name}\"?",
+                text = stringResource(R.string.delete_category_title, cat.name),
                 fontFamily = GoogleSansFlex.regular
             )
         },
 
         text = {
             Text(
-                text = "Apps that are only in this category will become uncategorized.",
+                text = stringResource(R.string.delete_category_text),
                 fontFamily = GoogleSansFlex.regular
             )
         },
@@ -123,7 +125,7 @@ fun DeleteCategoryDialog(
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(
-                    text = "Delete",
+                    text = stringResource(R.string.delete),
                     fontFamily = GoogleSansFlex.regular
                 )
             }
@@ -132,7 +134,51 @@ fun DeleteCategoryDialog(
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(R.string.cancel),
+                    fontFamily = GoogleSansFlex.regular
+                )
+            }
+        }
+    )
+}
+
+/** Asks before emptying a system category into Uncategorized. */
+@Composable
+fun UngroupCategoryDialog(
+    cat: DBCat,
+    onDismissRequest: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+
+        title = {
+            Text(
+                text = stringResource(R.string.ungroup_category_title, cat.name),
+                fontFamily = GoogleSansFlex.regular
+            )
+        },
+
+        text = {
+            Text(
+                text = stringResource(R.string.ungroup_category_text),
+                fontFamily = GoogleSansFlex.regular
+            )
+        },
+
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = stringResource(R.string.ungroup),
+                    fontFamily = GoogleSansFlex.regular
+                )
+            }
+        },
+
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(
+                    text = stringResource(R.string.cancel),
                     fontFamily = GoogleSansFlex.regular
                 )
             }

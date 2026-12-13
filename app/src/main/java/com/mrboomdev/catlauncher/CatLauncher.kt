@@ -13,13 +13,16 @@ import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import com.mrboomdev.catlauncher.R
 import com.mrboomdev.catlauncher.data.LauncherPreferences
+import com.mrboomdev.catlauncher.data.IconPackRepository
 import com.mrboomdev.catlauncher.data.db.CatLauncherDatabase
 import com.mrboomdev.catlauncher.data.entity.App
 import com.mrboomdev.catlauncher.data.entity.DBAppCat
 import com.mrboomdev.catlauncher.data.entity.DBAppCustomization
 import com.mrboomdev.catlauncher.data.entity.DBCat
 import com.mrboomdev.catlauncher.data.entity.toApp
+import com.mrboomdev.catlauncher.ui.components.AppIconPainter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +32,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import com.mrboomdev.catlauncher.data.AppLocale
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -36,19 +40,26 @@ import kotlinx.coroutines.sync.withLock
 class CatLauncher(private val context: Context) {
     companion object {
         private const val TAG = "CatLauncher"
+    }
 
-        /** Categories that exist in every installation and cannot be removed. */
-        private val DEFAULT_CATS = listOf(
-            DBCat.SYSTEM_ACCESSIBILITY to "Accessibility",
-            DBCat.SYSTEM_AUDIO to "Audio",
-            DBCat.SYSTEM_GAMES to "Games",
-            DBCat.SYSTEM_IMAGES to "Images",
-            DBCat.SYSTEM_MAPS to "Maps",
-            DBCat.SYSTEM_NEWS to "News",
-            DBCat.SYSTEM_PRODUCTIVITY to "Productivity",
-            DBCat.SYSTEM_SOCIAL to "Social",
-            DBCat.SYSTEM_VIDEOS to "Videos",
-            DBCat.DOCK to "Dock"
+    /**
+     * Categories that exist in every installation and cannot be removed.
+     * Their names are localized for the language picked for the launcher.
+     */
+    private fun defaultCats(): List<Pair<Int, String>> {
+        val localized = AppLocale.wrap(context)
+
+        return listOf(
+            DBCat.SYSTEM_ACCESSIBILITY to localized.getString(R.string.category_accessibility),
+            DBCat.SYSTEM_AUDIO to localized.getString(R.string.category_audio),
+            DBCat.SYSTEM_GAMES to localized.getString(R.string.category_games),
+            DBCat.SYSTEM_IMAGES to localized.getString(R.string.category_images),
+            DBCat.SYSTEM_MAPS to localized.getString(R.string.category_maps),
+            DBCat.SYSTEM_NEWS to localized.getString(R.string.category_news),
+            DBCat.SYSTEM_PRODUCTIVITY to localized.getString(R.string.category_productivity),
+            DBCat.SYSTEM_SOCIAL to localized.getString(R.string.category_social),
+            DBCat.SYSTEM_VIDEOS to localized.getString(R.string.category_videos),
+            DBCat.DOCK to localized.getString(R.string.category_dock)
         )
     }
 
@@ -72,14 +83,17 @@ class CatLauncher(private val context: Context) {
         }, Migration(3, 4) { connection ->
             // Per-app opt-in for themed icons
             connection.execSQL("ALTER TABLE `app_customization` ADD COLUMN `themed_icon` INTEGER")
+        }, Migration(4, 5) { connection ->
+            // Icon picked from an icon pack for a single app
+            connection.execSQL("ALTER TABLE `app_customization` ADD COLUMN `custom_icon` TEXT")
         })
 
         addCallback(object : RoomDatabase.Callback() {
             override suspend fun onOpen(connection: SQLiteConnection) {
                 // Also covers databases created before a system category existed.
-                DEFAULT_CATS.forEach { (id, name) ->
+                defaultCats().forEach { (id, name) ->
                     connection.execSQL(
-                        "INSERT OR IGNORE INTO cat(id, name) VALUES($id, '$name')"
+                        "INSERT OR IGNORE INTO cat(id, name) VALUES($id, '${name.replace("'", "''")}')"
                     )
                 }
             }
@@ -88,6 +102,8 @@ class CatLauncher(private val context: Context) {
 
     private val preferences = (context.applicationContext as? CatApplication)?.preferences
         ?: LauncherPreferences(context.applicationContext)
+
+    val iconPacks = IconPackRepository(context)
 
     private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refreshMutex = Mutex()
@@ -108,8 +124,9 @@ class CatLauncher(private val context: Context) {
     val customApps = combine(
         _installedApps,
         database.appCustomization.observeAll(),
-        database.appCat.observeAll()
-    ) { installed, customizations, assignments ->
+        database.appCat.observeAll(),
+        preferences.iconPack
+    ) { installed, customizations, assignments, iconPack ->
         val customMap = customizations.associateBy { it.packageName to it.activityName }
         val assignedMap = assignments.groupBy(
             keySelector = { it.packageName to it.activityName },
@@ -129,10 +146,15 @@ class CatLauncher(private val context: Context) {
                 return@mapNotNull null
             }
 
+            // An icon picked for this app wins over the global icon pack
+            val packedIcon = iconPacks.iconFor(app, custom?.customIcon, iconPack)
+                ?.let { drawable -> AppIconPainter(drawable) }
+
             app.copy(
                 title = custom?.customTitle ?: app.title,
                 ogTitle = app.title,
                 themedIcon = custom?.themedIcon,
+                icon = packedIcon ?: app.icon,
                 // Fall back to the category declared by the app itself
                 cats = assignedMap[key] ?: app.cats
             )
@@ -264,7 +286,12 @@ class CatLauncher(private val context: Context) {
         }.toMutableList()
 
         if(uncategorized.isNotEmpty()) {
-            result.add(DBCat(DBCat.UNCATEGORIZED, "Uncategorized") to uncategorized)
+            result.add(
+                DBCat(
+                    DBCat.UNCATEGORIZED,
+                    AppLocale.wrap(context).getString(R.string.uncategorized)
+                ) to uncategorized
+            )
         }
 
         result
@@ -275,8 +302,27 @@ class CatLauncher(private val context: Context) {
     )
 
     suspend fun init() {
+        localizeSystemCats()
+
         refreshMutex.withLock {
             loadApps()
+        }
+    }
+
+    /**
+     * Keeps the names of the built-in categories in the launcher language.
+     * Runs at startup and after a language change; system categories cannot be
+     * renamed by the user, so their stored name is always safe to refresh.
+     */
+    suspend fun localizeSystemCats() {
+        val stored = database.cat.getAll().associateBy { it.id }
+
+        for((id, name) in defaultCats()) {
+            val cat = stored[id] ?: continue
+
+            if(cat.name != name) {
+                database.cat.insert(cat.copy(name = name))
+            }
         }
     }
 
@@ -347,7 +393,8 @@ class CatLauncher(private val context: Context) {
             activityName = app.activityName,
             isHidden = hidden ?: existing?.isHidden ?: false,
             customTitle = customTitle,
-            themedIcon = existing?.themedIcon
+            themedIcon = existing?.themedIcon,
+            customIcon = existing?.customIcon
         ))
 
         if(categoryIds != null) {
@@ -376,7 +423,88 @@ class CatLauncher(private val context: Context) {
             activityName = app.activityName,
             isHidden = hidden,
             customTitle = existing?.customTitle,
-            themedIcon = existing?.themedIcon
+            themedIcon = existing?.themedIcon,
+            customIcon = existing?.customIcon
+        ))
+    }
+
+    /**
+     * Pins an app to the dock. The dock is the only place the app is listed
+     * afterwards, so it leaves every drawer category it was in.
+     */
+    suspend fun moveAppToDock(app: App) {
+        if(DBCat.DOCK in app.cats && app.cats.size == 1) {
+            return
+        }
+
+        val ids = listOf(DBCat.DOCK)
+
+        database.appCat.deleteForApp(app.packageName, app.activityName)
+        database.appCat.insertAll(ids.map { catId ->
+            DBAppCat(
+                packageName = app.packageName,
+                activityName = app.activityName,
+                catId = catId
+            )
+        })
+    }
+
+    /**
+     * Unpins an app from the dock, the reverse of [moveAppToDock]. The app ends
+     * up in the unorganized part of the drawer.
+     */
+    suspend fun moveAppToUnorganized(app: App) {
+        if(DBCat.DOCK !in app.cats) {
+            return
+        }
+
+        database.appCat.deleteForApp(app.packageName, app.activityName)
+        database.appCat.insertAll(listOf(DBAppCat(
+            packageName = app.packageName,
+            activityName = app.activityName,
+            catId = DBCat.UNCATEGORIZED
+        )))
+    }
+
+    /**
+     * Removes every app from a category, moving them to [DBCat.UNCATEGORIZED].
+     * Used by the "Ungroup" action of system categories, which cannot be
+     * renamed or deleted but can be emptied.
+     */
+    suspend fun ungroupCat(cat: DBCat) {
+        val affected = customApps.value.filter { app -> cat.id in app.cats }
+
+        for(app in affected) {
+            val remaining = app.cats.filter { it != cat.id }
+
+            database.appCat.deleteForApp(app.packageName, app.activityName)
+            database.appCat.insertAll(
+                (remaining.ifEmpty { listOf(DBCat.UNCATEGORIZED) }).distinct().map { catId ->
+                    DBAppCat(
+                        packageName = app.packageName,
+                        activityName = app.activityName,
+                        catId = catId
+                    )
+                }
+            )
+        }
+    }
+
+    /** Sets the icon picked from an icon pack, null to use the app icon again. */
+    suspend fun setAppCustomIcon(app: App, spec: String?) {
+        val existing = database.appCustomization.get(app.packageName, app.activityName)
+
+        if(existing == null && spec == null) {
+            return
+        }
+
+        database.appCustomization.insert(DBAppCustomization(
+            packageName = app.packageName,
+            activityName = app.activityName,
+            isHidden = existing?.isHidden ?: false,
+            customTitle = existing?.customTitle,
+            themedIcon = existing?.themedIcon,
+            customIcon = spec
         ))
     }
 
@@ -398,8 +526,16 @@ class CatLauncher(private val context: Context) {
             activityName = app.activityName,
             isHidden = existing?.isHidden ?: false,
             customTitle = existing?.customTitle,
-            themedIcon = themedIcon
+            themedIcon = themedIcon,
+            customIcon = existing?.customIcon
         ))
+    }
+
+    /** Recreates the fixed system categories, e.g. after a backup restore. */
+    suspend fun restoreDefaultCats() {
+        for((id, name) in defaultCats()) {
+            database.cat.insert(DBCat(id = id, name = name))
+        }
     }
 
     suspend fun createCat(name: String): Int {
